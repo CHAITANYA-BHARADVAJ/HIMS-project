@@ -1,6 +1,6 @@
 # HIMS Frontend (React + TypeScript + Vite + Tailwind CSS v4)
 
-Role-aware frontend workspace covering all 6 HIMS backend domains (`patient`, `opd`, `clinical`, `lims`, `pharmacy`, `finance`).
+Role-aware multi-entity web application covering **Multi-Entity Authentication**, **Staff Clinical & Hospital Operations**, **Admin Staff Directory**, and **Patient Self-Service Portal**.
 
 ## Quick Start
 
@@ -18,17 +18,36 @@ Role-aware frontend workspace covering all 6 HIMS backend domains (`patient`, `o
    npm install
    npm run dev
    ```
-4. Build for production:
+4. Build & typecheck for production:
    ```bash
+   npm run lint
    npm run build
    ```
 
-## Modules & Features
+## Deployment
 
-- **Overview (`/`)**: Role-scoped operational snapshot and cross-module quick actions.
-- **Patients (`/patients`, `/patients/:id`)**: Registration with auto-UHID (`HIMS-YYYY-NNNNN`), unified Name/UHID/Phone search, edit/soft-delete, and Patient 360° history tabs.
-- **OPD & Queue (`/opd`)**: Live department queue with UTC date selection, 15s auto-refresh, Waiting Room Display mode, token booking, doctor availability toggles, and department setup.
-- **Clinical EMR (`/clinical`)**: 1:1 consultation workbench per appointment, vitals template, ICD-10 tag chips, formulary-assisted prescriptions, referrals, and shortcuts to LIMS / Finance.
-- **LIMS (`/lims`)**: Routine/Urgent/STAT lab order queue, specimen lifecycle progression, result entry with automatic reference-range abnormal hints, Supabase Storage upload/signed PDF download, printable lab reports, and test catalog.
-- **Pharmacy (`/pharmacy`)**: Formulary stock with non-expired inventory totals, low-stock alerts, FIFO batch expiry breakdown, pending clinical Rx fulfillment, and atomic `dispense_drugs` checkout.
-- **Finance (`/finance`)**: Draft/Issued/Partially Paid/Paid/Cancelled invoice lifecycle, cross-module unbilled service importer, multi-method payment recording, SQL `invoice_summary` ledger, and printable receipts.
+### Vercel / Netlify / Cloudflare Pages
+- **Root Directory**: `frontend`
+- **Build Command**: `npm run build`
+- **Output Directory**: `dist`
+- **Environment Variable**: `VITE_API_URL=https://<EC2_PUBLIC_IP>.nip.io`
+- **SPA Routing**: Handled automatically by [`vercel.json`](vercel.json) and [`public/_redirects`](public/_redirects).
+
+### Docker + Nginx
+```bash
+docker build --build-arg VITE_API_URL=https://<EC2_PUBLIC_IP>.nip.io -t hims-frontend:latest .
+docker run -d -p 8080:80 --name hims-frontend hims-frontend:latest
+```
+
+## Routes & Modules
+
+- **Multi-Entity Login (`/login`, `/login/:entity`)**: Dedicated sign-in portals backed by `/api/auth/login` and `/api/auth/patient-login` with JWT Bearer session persistence.
+- **Overview (`/`)**: Role-scoped operations dashboard and quick launchers (`Cmd/Ctrl + K` command palette, floating dock).
+- **Patient Portal (`/my-portal`)**: Patient self-service booking, atomic appointment rescheduling (`PATCH /api/opd/appointments/:id`), prescriptions, lab downloads, and demo Razorpay invoice settlement.
+- **Patients (`/patients`, `/patients/:id`)**: Registration with auto-UHID, unified search, edit/soft-delete, and Patient 360° tabs.
+- **OPD & Queue (`/opd`)**: Live department queue, waiting room display mode, booking & atomic rescheduling drawer, doctor directory with Admin soft-delete.
+- **Clinical EMR (`/clinical`)**: Consultation workbench, vitals, ICD-10 chips, prescriptions, and referrals.
+- **LIMS (`/lims`)**: Routine/Urgent/STAT orders, specimen progression, result entry, printable PDF & Storage reports.
+- **Pharmacy (`/pharmacy`)**: Non-expired batch stock, low-stock alerts, FIFO dispense fulfillment.
+- **Finance (`/finance`)**: Invoices, unbilled charge importer, multi-method payment recording, and receipts.
+- **Admin Staff (`/admin/staff`)**: Staff account directory, role assignment, password reset, and deactivation (`admin` role).
