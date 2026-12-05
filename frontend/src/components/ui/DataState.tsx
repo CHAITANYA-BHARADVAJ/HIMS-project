@@ -4,18 +4,23 @@ import { Button } from './Button';
 
 export function TableSkeleton({ rows = 5, cols = 5 }: { rows?: number; cols?: number }) {
   return (
-    <div className="w-full overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-3">
-        <div className="h-3.5 w-48 animate-pulse rounded bg-[var(--border-strong)]/60" />
+    <div className="w-full overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 px-4 py-3">
+        <div className="shimmer-block h-3.5 w-48 rounded-md" />
+        <div className="shimmer-block h-3.5 w-20 rounded-md" />
       </div>
       <div className="divide-y divide-[var(--border-subtle)]">
         {Array.from({ length: rows }).map((_, r) => (
-          <div key={r} className="grid gap-4 px-4 py-3.5" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+          <div
+            key={r}
+            className="grid items-center gap-4 px-4 py-3.5"
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+          >
             {Array.from({ length: cols }).map((__, c) => (
               <div
                 key={c}
-                className="h-3.5 animate-pulse rounded bg-[var(--bg-subtle)]"
-                style={{ width: `${65 + ((r + c) % 3) * 12}%` }}
+                className="shimmer-block h-3.5 rounded-md"
+                style={{ width: `${62 + ((r + c) % 3) * 13}%` }}
               />
             ))}
           </div>
@@ -31,11 +36,14 @@ export function CardSkeleton({ count = 4 }: { count?: number }) {
       {Array.from({ length: count }).map((_, idx) => (
         <div
           key={idx}
-          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
+          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
         >
-          <div className="h-3 w-24 animate-pulse rounded bg-[var(--bg-subtle)]" />
-          <div className="mt-3 h-6 w-16 animate-pulse rounded bg-[var(--bg-subtle)]" />
-          <div className="mt-2 h-3 w-32 animate-pulse rounded bg-[var(--bg-subtle)]" />
+          <div className="flex items-center justify-between">
+            <div className="shimmer-block h-3 w-24 rounded-md" />
+            <div className="shimmer-block h-7 w-7 rounded-lg" />
+          </div>
+          <div className="shimmer-block mt-4 h-7 w-20 rounded-md" />
+          <div className="shimmer-block mt-2.5 h-3 w-36 rounded-md" />
         </div>
       ))}
     </div>

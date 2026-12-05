@@ -28,6 +28,8 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/DataState';
 import { Pagination } from '@/components/ui/Pagination';
+import { ModuleHeader } from '@/components/layout/ModuleHeader';
+import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { PatientFormDrawer } from './PatientFormDrawer';
 
 export function PatientsPage() {
@@ -107,52 +109,56 @@ export function PatientsPage() {
   return (
     <div className="space-y-5">
       {/* Header & Primary Action */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Patient Directory
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Register patients, verify UHIDs, and access longitudinal OPD, EMR, lab, and billing records.
-          </p>
-        </div>
-
-        {permissions.canRegisterPatient && (
-          <Button
-            onClick={() => {
-              setEditingPatient(null);
-              setDrawerOpen(true);
-            }}
-          >
-            <UserPlus className="h-4 w-4" weight="bold" />
-            Register Patient
-          </Button>
-        )}
-      </div>
+      <ModuleHeader
+        badge="UHID Registry"
+        title="Patient Directory"
+        description="Register patients, verify UHIDs, and access longitudinal OPD, EMR, diagnostic, and billing records."
+        icon={Users}
+        stats={
+          pagination
+            ? [{ label: 'Active Records', value: pagination.total, tone: 'accent' }]
+            : undefined
+        }
+        actions={
+          permissions.canRegisterPatient && (
+            <Button
+              onClick={() => {
+                setEditingPatient(null);
+                setDrawerOpen(true);
+              }}
+            >
+              <UserPlus className="h-4 w-4" weight="bold" />
+              Register Patient
+            </Button>
+          )
+        }
+      />
 
       {/* Search Bar */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full max-w-md">
-          <MagnifyingGlass
-            className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
-            weight="bold"
-          />
-          <input
-            type="text"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search by name, UHID (HIMS-2026-00001), or phone..."
-            className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
-          />
+      <SpotlightCard surface="glass" className="p-3.5">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative w-full max-w-md">
+            <MagnifyingGlass
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--accent)]"
+              weight="bold"
+            />
+            <input
+              type="text"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+              placeholder="Search by name, UHID (HIMS-2026-00001), or phone..."
+              className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] pl-9 pr-3 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] transition-all focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent-soft)] focus:outline-none"
+            />
+          </div>
+          <div className="text-xs text-[var(--text-muted)]">
+            {isUhidMode && 'Exact UHID lookup active'}
+            {isPhoneMode && 'Phone search active'}
+            {!isUhidMode && !isPhoneMode && pagination && (
+              <span className="font-mono tabular-nums">{pagination.total} registered patients</span>
+            )}
+          </div>
         </div>
-        <div className="text-xs text-[var(--text-muted)]">
-          {isUhidMode && 'Exact UHID lookup mode'}
-          {isPhoneMode && 'Phone search mode'}
-          {!isUhidMode && !isPhoneMode && pagination && (
-            <span className="tabular-nums">{pagination.total} active patients</span>
-          )}
-        </div>
-      </div>
+      </SpotlightCard>
 
       {/* Content */}
       {patientsQuery.isLoading ? (
@@ -188,11 +194,11 @@ export function PatientsPage() {
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <SpotlightCard className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-secondary)]">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-xs font-medium text-[var(--text-secondary)]">
                   <th className="px-4 py-2.5">UHID</th>
                   <th className="px-4 py-2.5">Patient</th>
                   <th className="px-4 py-2.5">Age / Gender</th>
@@ -307,7 +313,7 @@ export function PatientsPage() {
             </table>
           </div>
           <Pagination pagination={pagination} onPageChange={setPage} />
-        </div>
+        </SpotlightCard>
       )}
 
       <PatientFormDrawer

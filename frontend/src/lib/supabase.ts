@@ -17,7 +17,7 @@ export async function uploadLabReportToStorage(
 ): Promise<{ reportPath: string; fileName: string }> {
   const client = getSupabaseClient();
   if (!client) {
-    throw new Error('Supabase Storage is not configured in .env (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).');
+    throw new Error('Report file storage is currently unavailable. Please contact the administrator.');
   }
 
   const now = new Date();

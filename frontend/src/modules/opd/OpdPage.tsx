@@ -8,9 +8,11 @@ import {
   CalendarCheck,
   CalendarPlus,
   CheckCircle,
+  ClockCounterClockwise,
   Play,
   Plus,
   Stethoscope,
+  Trash,
   UserCheck,
   UserPlus,
   XCircle,
@@ -18,7 +20,7 @@ import {
 import { opdService } from '@/services/hims';
 import { useRole } from '@/context/RoleContext';
 import { useToast } from '@/context/ToastContext';
-import { AppointmentStatus } from '@/types/hims';
+import { ApiResponse, Appointment, AppointmentStatus, Doctor, QueueItem } from '@/types/hims';
 import {
   formatDate,
   formatDateTime,
@@ -26,14 +28,17 @@ import {
   fullPatientName,
   generateUuid,
   isUuid,
+  toLocalDateTimeInputValue,
   todayUTCYYYYMMDD,
 } from '@/lib/format';
 import { Badge, formatStatusLabel, statusTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Drawer } from '@/components/ui/Drawer';
 import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/DataState';
 import { Field, Input, Select } from '@/components/ui/FormControls';
 import { Pagination } from '@/components/ui/Pagination';
+import { ModuleHeader } from '@/components/layout/ModuleHeader';
 import { BookAppointmentDrawer } from './BookAppointmentDrawer';
 
 type OpdTab = 'queue' | 'appointments' | 'doctors' | 'departments';
@@ -82,6 +87,10 @@ export function OpdPage() {
   });
   const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
   const [deptForm, setDeptForm] = useState({ name: '', code: '' });
+  const [deletingDoctor, setDeletingDoctor] = useState<Doctor | null>(null);
+  const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
+  const [rescheduleAt, setRescheduleAt] = useState('');
+  const [rescheduleDoctorId, setRescheduleDoctorId] = useState('');
 
   useEffect(() => {
     const bookPid = searchParams.get('bookPatientId');
@@ -139,42 +148,94 @@ export function OpdPage() {
   const statusMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: AppointmentStatus }) =>
       opdService.updateAppointmentStatus(id, status),
+    onMutate: async ({ id, status }) => {
+      await queryClient.cancelQueries({ queryKey: ['opd-queue'] });
+      await queryClient.cancelQueries({ queryKey: ['opd-appointments'] });
+
+      const prevQueue = queryClient.getQueriesData<QueueItem[]>({ queryKey: ['opd-queue'] });
+      const prevApts = queryClient.getQueriesData<ApiResponse<Appointment[]>>({
+        queryKey: ['opd-appointments'],
+      });
+
+      queryClient.setQueriesData<QueueItem[]>({ queryKey: ['opd-queue'] }, (old) =>
+        old ? old.map((item) => (item.id === id ? { ...item, status } : item)) : old
+      );
+
+      queryClient.setQueriesData<ApiResponse<Appointment[]>>(
+        { queryKey: ['opd-appointments'] },
+        (old) =>
+          old
+            ? {
+                ...old,
+                data: old.data.map((apt) => (apt.id === id ? { ...apt, status } : apt)),
+              }
+            : old
+      );
+
+      return { prevQueue, prevApts };
+    },
     onSuccess: (_res, vars) => {
-      queryClient.invalidateQueries({ queryKey: ['opd-queue'] });
-      queryClient.invalidateQueries({ queryKey: ['opd-appointments'] });
-      queryClient.invalidateQueries({ queryKey: ['overview-appointments'] });
-      queryClient.invalidateQueries({ queryKey: ['clinical-ready-appointments'] });
       pushToast({
         type: 'success',
         title: `Status updated to ${formatStatusLabel(vars.status)}`,
       });
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      ctx?.prevQueue?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      ctx?.prevApts?.forEach(([key, data]) => queryClient.setQueryData(key, data));
       pushToast({
         type: 'error',
-        title: 'Status update failed',
+        title: 'Status update failed — reverted',
         description: err instanceof Error ? err.message : 'Unable to update status',
       });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['opd-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['opd-appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['overview-appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['clinical-ready-appointments'] });
     },
   });
 
   const toggleDoctorAvailMutation = useMutation({
     mutationFn: ({ id, is_available }: { id: string; is_available: boolean }) =>
       opdService.updateDoctor(id, { is_available }),
+    onMutate: async ({ id, is_available }) => {
+      await queryClient.cancelQueries({ queryKey: ['opd-doctors'] });
+      await queryClient.cancelQueries({ queryKey: ['doctors-list-shell'] });
+
+      const prevDocs = queryClient.getQueriesData<Doctor[]>({ queryKey: ['opd-doctors'] });
+      const prevShellDocs = queryClient.getQueriesData<Doctor[]>({
+        queryKey: ['doctors-list-shell'],
+      });
+
+      queryClient.setQueriesData<Doctor[]>({ queryKey: ['opd-doctors'] }, (old) =>
+        old ? old.map((d) => (d.id === id ? { ...d, is_available } : d)) : old
+      );
+      queryClient.setQueriesData<Doctor[]>({ queryKey: ['doctors-list-shell'] }, (old) =>
+        old ? old.map((d) => (d.id === id ? { ...d, is_available } : d)) : old
+      );
+
+      return { prevDocs, prevShellDocs };
+    },
     onSuccess: (res) => {
-      queryClient.invalidateQueries({ queryKey: ['opd-doctors'] });
-      queryClient.invalidateQueries({ queryKey: ['doctors-list-shell'] });
       pushToast({
         type: 'info',
         title: `${res.data.full_name} marked ${res.data.is_available ? 'available' : 'unavailable'}`,
       });
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      ctx?.prevDocs?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      ctx?.prevShellDocs?.forEach(([key, data]) => queryClient.setQueryData(key, data));
       pushToast({
         type: 'error',
         title: 'Could not update doctor availability',
         description: err instanceof Error ? err.message : 'Request failed',
       });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['opd-doctors'] });
+      queryClient.invalidateQueries({ queryKey: ['doctors-list-shell'] });
     },
   });
 
@@ -241,6 +302,55 @@ export function OpdPage() {
     },
   });
 
+  const deleteDoctorMutation = useMutation({
+    mutationFn: (id: string) => opdService.deleteDoctor(id),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['opd-doctors'] });
+      queryClient.invalidateQueries({ queryKey: ['doctors-list-shell'] });
+      pushToast({ type: 'info', title: `Removed ${res.data.full_name} from active roster` });
+      setDeletingDoctor(null);
+    },
+    onError: (err) => {
+      pushToast({
+        type: 'error',
+        title: 'Could not remove doctor',
+        description: err instanceof Error ? err.message : 'Request failed',
+      });
+    },
+  });
+
+  const rescheduleMutation = useMutation({
+    mutationFn: async () => {
+      if (!rescheduleTarget) throw new Error('No appointment selected');
+      const parsed = new Date(rescheduleAt);
+      if (Number.isNaN(parsed.getTime())) throw new Error('Valid date & time is required');
+      return (
+        await opdService.rescheduleAppointment(rescheduleTarget.id, {
+          scheduled_at: parsed.toISOString(),
+          doctor_id: rescheduleDoctorId || null,
+        })
+      ).data;
+    },
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['opd-queue'] });
+      queryClient.invalidateQueries({ queryKey: ['opd-appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['overview-appointments'] });
+      pushToast({
+        type: 'success',
+        title: `Appointment rescheduled · Token #${updated.token_number ?? '—'}`,
+        description: formatDateTime(updated.scheduled_at),
+      });
+      setRescheduleTarget(null);
+    },
+    onError: (err) => {
+      pushToast({
+        type: 'error',
+        title: 'Reschedule failed',
+        description: err instanceof Error ? err.message : 'Unable to update appointment',
+      });
+    },
+  });
+
   const queueItems = queueQuery.data || [];
   const inProgressQueue = queueItems.filter((q) => q.status === 'in_progress');
   const waitingQueue = queueItems.filter(
@@ -251,18 +361,17 @@ export function OpdPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            OPD & Queue Management
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Manage daily department token queues, appointments, doctor availability, and departments.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {permissions.canBookAppointment && (
+      <ModuleHeader
+        badge="Outpatient Care"
+        title="OPD & Queue Management"
+        description="Orchestrate daily department token queues, patient check-ins, physician availability, and outpatient scheduling."
+        icon={CalendarCheck}
+        stats={[
+          { label: 'In Consultation', value: inProgressQueue.length, tone: 'accent' },
+          { label: 'Waiting', value: waitingQueue.length },
+        ]}
+        actions={
+          permissions.canBookAppointment && (
             <Button
               onClick={() => {
                 setInitialPatientId('');
@@ -272,13 +381,13 @@ export function OpdPage() {
               <CalendarPlus className="h-4 w-4" weight="bold" />
               Book Appointment
             </Button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
-      {/* Tabs */}
-      <div className="border-b border-[var(--border-subtle)]">
-        <div className="flex gap-1 overflow-x-auto">
+      {/* Pill Tabs */}
+      <div className="inline-flex max-w-full overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+        <div className="flex gap-1">
           {(
             [
               { key: 'queue', label: 'Live Token Queue' },
@@ -291,10 +400,10 @@ export function OpdPage() {
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`border-b-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              className={`rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                 tab === t.key
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t.label}
@@ -700,16 +809,33 @@ export function OpdPage() {
                           </Select>
                         </td>
                         <td className="px-4 py-3 text-right">
-                          {permissions.canViewClinical && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => navigate(`/clinical?appointmentId=${apt.id}`)}
-                            >
-                              <Stethoscope className="h-3.5 w-3.5" weight="bold" />
-                              Open EMR
-                            </Button>
-                          )}
+                          <div className="inline-flex items-center gap-1.5">
+                            {permissions.canBookAppointment &&
+                              (apt.status === 'scheduled' || apt.status === 'checked_in') && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => {
+                                    setRescheduleTarget(apt);
+                                    setRescheduleAt(toLocalDateTimeInputValue(new Date(apt.scheduled_at)));
+                                    setRescheduleDoctorId(apt.doctor_id || '');
+                                  }}
+                                >
+                                  <ClockCounterClockwise className="h-3.5 w-3.5" weight="bold" />
+                                  Reschedule
+                                </Button>
+                              )}
+                            {permissions.canViewClinical && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => navigate(`/clinical?appointmentId=${apt.id}`)}
+                              >
+                                <Stethoscope className="h-3.5 w-3.5" weight="bold" />
+                                Open EMR
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     ))}
@@ -784,18 +910,29 @@ export function OpdPage() {
                       </td>
                       {permissions.canManageOpdSetup && (
                         <td className="px-4 py-3 text-right">
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() =>
-                              toggleDoctorAvailMutation.mutate({
-                                id: doc.id,
-                                is_available: !doc.is_available,
-                              })
-                            }
-                          >
-                            {doc.is_available ? 'Mark Unavailable' : 'Mark Available'}
-                          </Button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              onClick={() =>
+                                toggleDoctorAvailMutation.mutate({
+                                  id: doc.id,
+                                  is_available: !doc.is_available,
+                                })
+                              }
+                            >
+                              {doc.is_available ? 'Mark Unavailable' : 'Mark Available'}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setDeletingDoctor(doc)}
+                              className="text-rose-600 dark:text-rose-400"
+                              title="Remove doctor from active roster"
+                            >
+                              <Trash className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         </td>
                       )}
                     </tr>
@@ -880,7 +1017,7 @@ export function OpdPage() {
         }
       >
         <div className="space-y-4">
-          <Field label="Auth / Keycloak User UUID" required>
+          <Field label="Staff Directory Reference ID" required>
             <div className="flex gap-2">
               <Input
                 value={docForm.user_id}
@@ -973,6 +1110,80 @@ export function OpdPage() {
           </Field>
         </div>
       </Drawer>
+
+      {/* Reschedule Appointment Drawer */}
+      <Drawer
+        open={Boolean(rescheduleTarget)}
+        onClose={() => setRescheduleTarget(null)}
+        title="Reschedule Appointment"
+        subtitle={
+          rescheduleTarget
+            ? `${fullPatientName(rescheduleTarget.patient)} · ${rescheduleTarget.department?.name || 'OPD'}`
+            : ''
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRescheduleTarget(null)}>
+              Cancel
+            </Button>
+            <Button
+              loading={rescheduleMutation.isPending}
+              onClick={() => rescheduleMutation.mutate()}
+            >
+              Save Reschedule
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <Field
+            label="New Date & Time"
+            required
+            hint="If moved to a different date, a fresh token number is assigned automatically."
+          >
+            <Input
+              type="datetime-local"
+              value={rescheduleAt}
+              onChange={(e) => setRescheduleAt(e.target.value)}
+            />
+          </Field>
+
+          <Field label="Assigned Doctor">
+            <Select
+              value={rescheduleDoctorId}
+              onChange={(e) => setRescheduleDoctorId(e.target.value)}
+            >
+              <option value="">First Available Physician</option>
+              {doctors
+                .filter(
+                  (d) =>
+                    !rescheduleTarget?.department_id ||
+                    d.department_id === rescheduleTarget.department_id
+                )
+                .map((d) => (
+                  <option key={d.id} value={d.id}>
+                    {d.full_name} {d.specialization ? `· ${d.specialization}` : ''}
+                  </option>
+                ))}
+            </Select>
+          </Field>
+        </div>
+      </Drawer>
+
+      <ConfirmDialog
+        open={Boolean(deletingDoctor)}
+        onClose={() => setDeletingDoctor(null)}
+        onConfirm={() => deletingDoctor && deleteDoctorMutation.mutate(deletingDoctor.id)}
+        loading={deleteDoctorMutation.isPending}
+        danger
+        title="Remove doctor from active roster?"
+        description={
+          deletingDoctor
+            ? `${deletingDoctor.full_name} will be hidden from new bookings while preserving historical clinical and lab records.`
+            : ''
+        }
+        confirmLabel="Remove Doctor"
+      />
     </div>
   );
 }

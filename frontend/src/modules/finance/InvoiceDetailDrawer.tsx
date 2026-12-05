@@ -25,6 +25,7 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorBanner } from '@/components/ui/DataState';
 import { Drawer } from '@/components/ui/Drawer';
 import { Field, Input, Select } from '@/components/ui/FormControls';
+import { RazorpayGatewayModal } from '@/components/payments/RazorpayGatewayModal';
 
 const CHARGE_TYPES: ChargeType[] = ['consultation', 'lab', 'pharmacy', 'procedure', 'misc'];
 const PAYMENT_METHODS: PaymentMethod[] = ['cash', 'card', 'upi', 'insurance', 'waiver'];
@@ -41,6 +42,7 @@ export function InvoiceDetailDrawer({
   const queryClient = useQueryClient();
   const { permissions, staffUserId } = useRole();
   const { pushToast } = useToast();
+  const [razorpayOpen, setRazorpayOpen] = useState(false);
 
   const invoiceQuery = useQuery({
     queryKey: ['finance-invoice-detail', invoiceId],
@@ -200,7 +202,7 @@ export function InvoiceDetailDrawer({
       pushToast({
         type: 'success',
         title: 'Payment recorded',
-        description: 'Invoice status updated automatically from SQL balance.',
+        description: 'Invoice balance and status updated.',
       });
     },
     onError: (err) => {
@@ -418,7 +420,7 @@ export function InvoiceDetailDrawer({
         </div>
       ) : (
         <div className="space-y-6">
-          {/* Status + SQL Summary Strip */}
+          {/* Status Summary Strip */}
           <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
             <div className="mb-3 flex items-center justify-between">
               <Badge tone={statusTone(invoice.status)}>{formatStatusLabel(invoice.status)}</Badge>
@@ -654,11 +656,21 @@ export function InvoiceDetailDrawer({
             )}
 
             {canTakePayment && balanceDue > 0 && (
-              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
-                <p className="mb-3 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
-                  <CreditCard className="h-3.5 w-3.5 text-[var(--accent)]" weight="bold" />
-                  Record Payment
-                </p>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-primary)]">
+                    <CreditCard className="h-3.5 w-3.5 text-[var(--accent)]" weight="bold" />
+                    Record Payment
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setRazorpayOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2b84ea] px-3 py-1.5 text-xs font-medium text-white shadow-xs transition-colors hover:bg-[#1e73d8] cursor-pointer"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" weight="fill" />
+                    Pay via Razorpay Demo
+                  </button>
+                </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <Field label="Amount (INR)" required>
                     <Input
@@ -694,7 +706,7 @@ export function InvoiceDetailDrawer({
                       className="font-mono text-xs"
                     />
                   </Field>
-                  <Field label="Collected By (Staff UUID)" required>
+                  <Field label="Collector Staff Reference" required>
                     <Input
                       value={paymentForm.collected_by}
                       onChange={(e) =>
@@ -736,6 +748,23 @@ export function InvoiceDetailDrawer({
         description="Cancelled invoices become read-only and cannot accept new line items or payments."
         confirmLabel="Cancel Invoice"
       />
+
+      {invoice && (
+        <RazorpayGatewayModal
+          open={razorpayOpen}
+          target={{
+            invoiceId: invoice.id,
+            patientId: invoice.patient_id,
+            patientName: fullPatientName(invoice.patient),
+            patientUhid: invoice.patient?.uhid,
+            patientPhone: invoice.patient?.phone,
+            visitDate: invoice.visit_date,
+            balanceDue,
+            totalAmount: netTotal,
+          }}
+          onClose={() => setRazorpayOpen(false)}
+        />
+      )}
     </Drawer>
   );
 }

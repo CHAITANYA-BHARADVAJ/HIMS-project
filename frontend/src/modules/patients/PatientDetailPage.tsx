@@ -218,17 +218,17 @@ export function PatientDetailPage() {
       </div>
 
       {/* Patient Demographics Header Card */}
-      <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5">
+      <section className="glass-surface rounded-2xl p-5 sm:p-6">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
+              <h2 className="fluid-title font-semibold text-[var(--text-primary)]">
                 {fullPatientName(p)}
               </h2>
               <button
                 type="button"
                 onClick={copyUhid}
-                className="inline-flex items-center gap-1 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-mono text-xs font-medium text-teal-800 hover:bg-teal-100 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-xs font-medium text-[var(--accent-soft-text)] hover:opacity-85 cursor-pointer"
                 title="Copy UHID"
               >
                 {p.uhid}
@@ -282,9 +282,9 @@ export function PatientDetailPage() {
         </dl>
       </section>
 
-      {/* Tabs */}
-      <div className="border-b border-[var(--border-subtle)]">
-        <div className="flex gap-1 overflow-x-auto">
+      {/* Pill Tabs */}
+      <div className="inline-flex max-w-full overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+        <div className="flex gap-1">
           {tabs
             .filter((t) => t.visible)
             .map((t) => (
@@ -292,10 +292,10 @@ export function PatientDetailPage() {
                 key={t.key}
                 type="button"
                 onClick={() => setTab(t.key)}
-                className={`border-b-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                   tab === t.key
-                    ? 'border-[var(--accent)] text-[var(--accent)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {t.label}
