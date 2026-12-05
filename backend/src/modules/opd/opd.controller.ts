@@ -19,7 +19,13 @@ export const listDoctors = asyncHandler(async (req: Request, res: Response) => {
   const rawAvail = req.query.available as string | undefined;
   const isAvailable =
     rawAvail === 'true' ? true : rawAvail === 'false' ? false : undefined;
-  const doctors = await opdService.listDoctors({ department_id: departmentId, is_available: isAvailable });
+  const includeInactive =
+    req.query.includeInactive === 'true' && req.user?.role === 'admin';
+  const doctors = await opdService.listDoctors({
+    department_id: departmentId,
+    is_available: isAvailable,
+    includeInactive,
+  });
   res.json({ success: true, data: doctors });
 });
 
@@ -40,14 +46,23 @@ export const updateDoctor = asyncHandler(async (req: Request, res: Response) => 
   res.json({ success: true, data: doctor });
 });
 
+export const deleteDoctor = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const doctor = await opdService.softDeleteDoctor(id);
+  res.json({ success: true, message: 'Doctor deactivated successfully', data: doctor });
+});
+
 // Appointments
 export const createAppointment = asyncHandler(async (req: Request, res: Response) => {
-  const appointment = await opdService.createAppointment(req.body);
+  const appointment = await opdService.createAppointment(req.body, req.user);
   res.status(201).json({ success: true, data: appointment });
 });
 
 export const listAppointments = asyncHandler(async (req: Request, res: Response) => {
-  const patientId = req.query.patientId as string | undefined;
+  const patientId =
+    req.user?.role === 'patient'
+      ? req.user.patient_id || req.user.sub
+      : (req.query.patientId as string | undefined);
   const doctorId = req.query.doctorId as string | undefined;
   const departmentId = req.query.departmentId as string | undefined;
   const date = req.query.date as string | undefined;
@@ -70,13 +85,19 @@ export const listAppointments = asyncHandler(async (req: Request, res: Response)
 
 export const getAppointmentById = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
-  const appointment = await opdService.getAppointmentById(id);
+  const appointment = await opdService.getAppointmentById(id, req.user);
+  res.json({ success: true, data: appointment });
+});
+
+export const rescheduleAppointment = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const appointment = await opdService.rescheduleAppointment(id, req.body, req.user);
   res.json({ success: true, data: appointment });
 });
 
 export const updateAppointmentStatus = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
-  const appointment = await opdService.updateAppointmentStatus(id, req.body);
+  const appointment = await opdService.updateAppointmentStatus(id, req.body, req.user);
   res.json({ success: true, data: appointment });
 });
 

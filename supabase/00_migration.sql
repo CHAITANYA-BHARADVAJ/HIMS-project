@@ -108,6 +108,7 @@ CREATE TABLE doctors (
   specialization  TEXT,
   department_id   UUID NOT NULL REFERENCES departments(id),
   is_available    BOOLEAN DEFAULT TRUE,
+  is_active       BOOLEAN NOT NULL DEFAULT TRUE,
   created_at      TIMESTAMPTZ DEFAULT NOW(),
   updated_at      TIMESTAMPTZ DEFAULT NOW()
 );
@@ -117,6 +118,7 @@ CREATE TRIGGER trg_doctors_updated
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 CREATE INDEX idx_doctors_department ON doctors (department_id);
+CREATE INDEX idx_doctors_active     ON doctors (is_active);
 
 -- Appointments
 CREATE TABLE appointments (
@@ -157,7 +159,7 @@ END;
 $$ LANGUAGE plpgsql;
 
 CREATE TRIGGER trg_appointments_token
-  BEFORE INSERT ON appointments
+  BEFORE INSERT OR UPDATE OF department_id, scheduled_at, token_number ON appointments
   FOR EACH ROW EXECUTE FUNCTION assign_token_number();
 
 CREATE INDEX idx_appointments_patient    ON appointments (patient_id);
@@ -574,6 +576,43 @@ ALTER TABLE invoices             ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invoice_line_items   ENABLE ROW LEVEL SECURITY;
 ALTER TABLE invoice_payments     ENABLE ROW LEVEL SECURITY;
 
+-- ────────────────────────────────────────────────────────────
+-- 7. STAFF AUTH DIRECTORY
+-- ────────────────────────────────────────────────────────────
+CREATE TYPE staff_role_enum AS ENUM (
+  'admin',
+  'doctor',
+  'nurse',
+  'receptionist',
+  'lab_tech',
+  'pharmacist',
+  'billing'
+);
+
+CREATE TABLE staff_users (
+  id             UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  username       TEXT UNIQUE NOT NULL,
+  email          TEXT UNIQUE,
+  full_name      TEXT NOT NULL,
+  role           staff_role_enum NOT NULL,
+  password_hash  TEXT NOT NULL,
+  doctor_id      UUID REFERENCES doctors(id),
+  department_id  UUID REFERENCES departments(id),
+  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
+  last_login_at  TIMESTAMPTZ,
+  created_at     TIMESTAMPTZ DEFAULT NOW(),
+  updated_at     TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_staff_users_role   ON staff_users (role);
+CREATE INDEX idx_staff_users_active ON staff_users (is_active);
+
+CREATE TRIGGER trg_staff_users_updated
+  BEFORE UPDATE ON staff_users
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+
+ALTER TABLE staff_users ENABLE ROW LEVEL SECURITY;
+
 -- Allow all operations for authenticated users (starter policy — refine per role)
 DO $$
 DECLARE
@@ -585,7 +624,7 @@ BEGIN
       'consultations','prescription_items','referrals',
       'lab_tests_catalog','lab_orders','lab_order_items',
       'drugs','drug_stock','dispense_orders','dispense_order_items',
-      'invoices','invoice_line_items','invoice_payments'
+      'invoices','invoice_line_items','invoice_payments','staff_users'
     ])
   LOOP
     EXECUTE format(

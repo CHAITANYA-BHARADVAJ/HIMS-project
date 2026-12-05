@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler';
+import { httpError } from '../../utils/helpers';
 import * as pharmacyService from './pharmacy.service';
 
 export const listDrugs = asyncHandler(async (req: Request, res: Response) => {
@@ -44,11 +45,20 @@ export const dispenseDrugs = asyncHandler(async (req: Request, res: Response) =>
 export const getDispenseOrderById = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const order = await pharmacyService.getDispenseOrderById(id);
+  if (
+    req.user?.role === 'patient' &&
+    order.patient_id !== (req.user.patient_id || req.user.sub)
+  ) {
+    throw httpError(403, 'Forbidden: cannot view another patient dispense order');
+  }
   res.json({ success: true, data: order });
 });
 
 export const listDispenseOrders = asyncHandler(async (req: Request, res: Response) => {
-  const patientId = req.query.patientId as string | undefined;
+  const patientId =
+    req.user?.role === 'patient'
+      ? req.user.patient_id || req.user.sub
+      : (req.query.patientId as string | undefined);
   const page = parseInt(req.query.page as string, 10) || 1;
   const limit = parseInt(req.query.limit as string, 10) || 20;
 

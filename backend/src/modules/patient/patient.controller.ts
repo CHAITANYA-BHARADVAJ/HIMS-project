@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler';
+import { httpError } from '../../utils/helpers';
 import * as patientService from './patient.service';
 
 export const createPatient = asyncHandler(async (req: Request, res: Response) => {
@@ -18,6 +19,9 @@ export const listPatients = asyncHandler(async (req: Request, res: Response) => 
 
 export const getPatientById = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
+  if (req.user?.role === 'patient' && id !== (req.user.patient_id || req.user.sub)) {
+    throw httpError(403, 'Forbidden: patients can only view their own profile');
+  }
   const patient = await patientService.getPatientById(id);
   res.json({ success: true, data: patient });
 });

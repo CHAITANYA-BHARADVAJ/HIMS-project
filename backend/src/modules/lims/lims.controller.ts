@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler';
+import { httpError } from '../../utils/helpers';
 import * as limsService from './lims.service';
 
 export const listLabTests = asyncHandler(async (_req: Request, res: Response) => {
@@ -18,7 +19,10 @@ export const createLabOrder = asyncHandler(async (req: Request, res: Response) =
 });
 
 export const listLabOrders = asyncHandler(async (req: Request, res: Response) => {
-  const patientId = req.query.patientId as string | undefined;
+  const patientId =
+    req.user?.role === 'patient'
+      ? req.user.patient_id || req.user.sub
+      : (req.query.patientId as string | undefined);
   const status = req.query.status as string | undefined;
   const priority = req.query.priority as string | undefined;
   const page = parseInt(req.query.page as string, 10) || 1;
@@ -38,6 +42,12 @@ export const listLabOrders = asyncHandler(async (req: Request, res: Response) =>
 export const getLabOrderById = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const order = await limsService.getLabOrderById(id);
+  if (
+    req.user?.role === 'patient' &&
+    order.patient_id !== (req.user.patient_id || req.user.sub)
+  ) {
+    throw httpError(403, 'Forbidden: cannot inspect another patient lab order');
+  }
   res.json({ success: true, data: order });
 });
 
@@ -67,6 +77,12 @@ export const uploadReport = asyncHandler(async (req: Request, res: Response) => 
 
 export const getReportDownloadUrl = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
+  if (req.user?.role === 'patient') {
+    const order = await limsService.getLabOrderById(id);
+    if (order.patient_id !== (req.user.patient_id || req.user.sub)) {
+      throw httpError(403, 'Forbidden: cannot download another patient lab report');
+    }
+  }
   const result = await limsService.getReportDownloadUrl(id);
   res.json({ success: true, data: result });
 });
