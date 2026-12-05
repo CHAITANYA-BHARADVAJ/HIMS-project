@@ -16,7 +16,9 @@ export const createDepartment = asyncHandler(async (req: Request, res: Response)
 // Doctors
 export const listDoctors = asyncHandler(async (req: Request, res: Response) => {
   const departmentId = req.query.departmentId as string | undefined;
-  const isAvailable = req.query.available !== undefined ? req.query.available === 'true' : undefined;
+  const rawAvail = req.query.available as string | undefined;
+  const isAvailable =
+    rawAvail === 'true' ? true : rawAvail === 'false' ? false : undefined;
   const doctors = await opdService.listDoctors({ department_id: departmentId, is_available: isAvailable });
   res.json({ success: true, data: doctors });
 });

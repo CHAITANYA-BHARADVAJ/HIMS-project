@@ -6,6 +6,7 @@ import {
   updateLabOrderStatusSchema,
   updateLabItemResultSchema,
   attachReportSchema,
+  uploadReportSchema,
 } from './lims.schema';
 import * as limsController from './lims.controller';
 
@@ -26,6 +27,7 @@ router.patch('/orders/items/:itemId/result', validate(updateLabItemResultSchema)
 
 // Reports
 router.post('/orders/:id/report', validate(attachReportSchema), limsController.attachReport);
+router.post('/orders/:id/report/upload', validate(uploadReportSchema), limsController.uploadReport);
 router.get('/orders/:id/report/download', limsController.getReportDownloadUrl);
 
 export default router;

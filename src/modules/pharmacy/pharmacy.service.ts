@@ -1,10 +1,25 @@
 import { supabase } from '../../config/supabase';
+import { assertValidUuid, requireSingle, sanitizePostgrestSearch } from '../../utils/helpers';
 import {
   CreateDrugInput,
   UpdateDrugInput,
   AddStockInput,
   DispenseDrugsInput,
 } from './pharmacy.schema';
+
+function withStockMetrics<T extends { stock?: Array<{ quantity?: number; expiry_date: string }>; reorder_level: number }>(
+  drug: T
+) {
+  const today = new Date().toISOString().split('T')[0];
+  const totalStock = (drug.stock || [])
+    .filter((s) => s.expiry_date > today)
+    .reduce((sum, s) => sum + (s.quantity || 0), 0);
+  return {
+    ...drug,
+    current_stock: totalStock,
+    is_low_stock: totalStock <= drug.reorder_level,
+  };
+}
 
 // --- DRUGS ---
 export const listDrugs = async (params?: { search?: string; category?: string }) => {
@@ -15,7 +30,10 @@ export const listDrugs = async (params?: { search?: string; category?: string })
     .order('name');
 
   if (params?.search) {
-    query = query.or(`name.ilike.%${params.search}%,generic_name.ilike.%${params.search}%`);
+    const cleaned = sanitizePostgrestSearch(params.search);
+    if (cleaned) {
+      query = query.or(`name.ilike.%${cleaned}%,generic_name.ilike.%${cleaned}%`);
+    }
   }
   if (params?.category) {
     query = query.eq('category', params.category);
@@ -24,32 +42,19 @@ export const listDrugs = async (params?: { search?: string; category?: string })
   const { data, error } = await query;
   if (error) throw error;
 
-  // Compute total available non-expired quantity
-  const today = new Date().toISOString().split('T')[0];
-  return data.map((d: any) => {
-    const totalStock = (d.stock || [])
-      .filter((s: any) => s.expiry_date > today)
-      .reduce((sum: number, s: any) => sum + (s.quantity || 0), 0);
-    return {
-      ...d,
-      current_stock: totalStock,
-      is_low_stock: totalStock <= d.reorder_level,
-    };
-  });
+  return (data || []).map(withStockMetrics);
 };
 
 export const getDrugById = async (id: string) => {
+  assertValidUuid(id, 'drug ID');
   const { data, error } = await supabase
     .from('drugs')
     .select('*, stock:drug_stock(*)')
     .eq('id', id)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') throw Object.assign(new Error('Drug not found'), { status: 404 });
-    throw error;
-  }
-  return data;
+  const drug = requireSingle(data, error, 'Drug not found');
+  return withStockMetrics(drug);
 };
 
 export const createDrug = async (input: CreateDrugInput) => {
@@ -63,14 +68,14 @@ export const createDrug = async (input: CreateDrugInput) => {
 };
 
 export const updateDrug = async (id: string, input: UpdateDrugInput) => {
+  assertValidUuid(id, 'drug ID');
   const { data, error } = await supabase
     .from('drugs')
     .update(input)
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
-  return data;
+  return requireSingle(data, error, 'Drug not found');
 };
 
 // --- STOCK ---
@@ -102,22 +107,27 @@ export const dispenseDrugs = async (input: DispenseDrugsInput) => {
 
   if (error) throw error;
 
+  // Ensure linked prescription_item is marked dispensed even before SQL patch is applied
+  if (input.prescription_id) {
+    await supabase
+      .from('prescription_items')
+      .update({ dispensed: true })
+      .eq('id', input.prescription_id);
+  }
+
   // Fetch the full created order
   return getDispenseOrderById(orderId);
 };
 
 export const getDispenseOrderById = async (id: string) => {
+  assertValidUuid(id, 'dispense order ID');
   const { data, error } = await supabase
     .from('dispense_orders')
     .select('*, patient:patients(id, uhid, first_name, last_name), items:dispense_order_items(*)')
     .eq('id', id)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') throw Object.assign(new Error('Dispense order not found'), { status: 404 });
-    throw error;
-  }
-  return data;
+  return requireSingle(data, error, 'Dispense order not found');
 };
 
 export const listDispenseOrders = async (params: { patient_id?: string; page?: number; limit?: number }) => {
@@ -131,7 +141,10 @@ export const listDispenseOrders = async (params: { patient_id?: string; page?: n
     .order('dispensed_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (params.patient_id) query = query.eq('patient_id', params.patient_id);
+  if (params.patient_id) {
+    assertValidUuid(params.patient_id, 'patient ID');
+    query = query.eq('patient_id', params.patient_id);
+  }
 
   const { data, error, count } = await query;
   if (error) throw error;

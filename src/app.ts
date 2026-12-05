@@ -14,12 +14,15 @@ export const app = express();
 
 // Middlewares
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
-// Normalize repeated slashes (e.g. //api/patients -> /api/patients)
+// Normalize repeated slashes in URL pathname (e.g. //api/patients -> /api/patients)
 app.use((req, _res, next) => {
-  if (req.url.includes('//')) {
-    req.url = req.url.replace(/\/+/g, '/');
+  const qIdx = req.url.indexOf('?');
+  const pathPart = qIdx >= 0 ? req.url.slice(0, qIdx) : req.url;
+  const queryPart = qIdx >= 0 ? req.url.slice(qIdx) : '';
+  if (pathPart.includes('//')) {
+    req.url = pathPart.replace(/\/+/g, '/') + queryPart;
   }
   next();
 });

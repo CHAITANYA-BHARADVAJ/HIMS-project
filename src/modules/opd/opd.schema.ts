@@ -27,7 +27,7 @@ export const createDoctorSchema = z.object({
 
 export const updateDoctorSchema = z.object({
   full_name: z.string().min(1).max(150).optional(),
-  specialization: z.string().max(100).optional(),
+  specialization: z.preprocess((v) => (v === '' ? null : v), z.string().max(100).nullable().optional()),
   department_id: z.string().uuid().optional(),
   is_available: z.boolean().optional(),
 }).refine((d) => Object.keys(d).length > 0, { message: 'At least one field required' });
@@ -37,7 +37,7 @@ export const createAppointmentSchema = z.object({
   patient_id: z.string().uuid('Invalid patient UUID'),
   doctor_id: z.string().uuid('Invalid doctor UUID').optional().nullable(),
   department_id: z.string().uuid('Invalid department UUID'),
-  scheduled_at: z.string().datetime({ message: 'Must be ISO 8601 datetime' }),
+  scheduled_at: z.string().datetime({ offset: true, message: 'Must be ISO 8601 datetime' }),
   status: appointmentStatusEnum.optional(),
   notes: z.string().max(1000).optional(),
 });

@@ -110,7 +110,7 @@ INSERT INTO referrals (consultation_id, referred_to_dept, reason, priority) VALU
 -- 6. Lab Tests Catalog
 -- ────────────────────────────────────────
 INSERT INTO lab_tests_catalog (id, test_name, test_code, category, default_unit, reference_range, price) VALUES
-  ('aa000000-0000-0000-0000-000000000001', 'Complete Blood Count',   'CBC',  'Haematology',   NULL,      NULL,            350.00),
+  ('aa000000-0000-0000-0000-000000000001', 'Complete Blood Count',   'CBC',  'Haematology',   'cells/μL', '4500-11000',   350.00),
   ('aa000000-0000-0000-0000-000000000002', 'Blood Glucose Fasting',  'BGF',  'Biochemistry',  'mg/dL',   '70-100',        150.00),
   ('aa000000-0000-0000-0000-000000000003', 'Lipid Profile',          'LIPD', 'Biochemistry',  'mg/dL',   NULL,            600.00),
   ('aa000000-0000-0000-0000-000000000004', 'Thyroid Profile (T3/T4/TSH)', 'THYR', 'Endocrine', 'mIU/L',  '0.4-4.0 (TSH)', 550.00),
@@ -154,7 +154,7 @@ INSERT INTO drug_stock (drug_id, batch_number, expiry_date, quantity) VALUES
 INSERT INTO invoices (id, patient_id, visit_date, status, discount_amount, tax_amount) VALUES
   ('ff000000-0000-0000-0000-000000000001',
    'c0000000-0000-0000-0000-000000000002',
-   CURRENT_DATE, 'issued', 50.00, 0.00);
+   CURRENT_DATE, 'partially_paid', 50.00, 0.00);
 
 INSERT INTO invoice_line_items (invoice_id, charge_type, description, source_id, quantity, unit_price) VALUES
   ('ff000000-0000-0000-0000-000000000001', 'consultation', 'OPD Consultation - Gen Medicine', 'f0000000-0000-0000-0000-000000000001', 1, 500.00),

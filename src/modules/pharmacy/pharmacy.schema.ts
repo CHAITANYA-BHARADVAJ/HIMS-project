@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCalendarDate } from '../../utils/helpers';
 
 export const drugUnitEnum = z.enum([
   'tablet',
@@ -11,8 +12,13 @@ export const drugUnitEnum = z.enum([
   'strip',
 ]);
 
+const nullableText = z.preprocess(
+  (v) => (v === '' ? null : v),
+  z.string().nullable().optional()
+);
+
 export const createDrugSchema = z.object({
-  name: z.string().min(1, 'Name is required'),
+  name: z.string().trim().min(1, 'Name is required'),
   generic_name: z.string().optional(),
   category: z.string().optional(),
   unit: drugUnitEnum,
@@ -21,9 +27,9 @@ export const createDrugSchema = z.object({
 });
 
 export const updateDrugSchema = z.object({
-  name: z.string().min(1).optional(),
-  generic_name: z.string().optional(),
-  category: z.string().optional(),
+  name: z.string().trim().min(1).optional(),
+  generic_name: nullableText,
+  category: nullableText,
   unit: drugUnitEnum.optional(),
   price_per_unit: z.number().min(0).optional(),
   reorder_level: z.number().int().min(0).optional(),
@@ -32,8 +38,8 @@ export const updateDrugSchema = z.object({
 
 export const addStockSchema = z.object({
   drug_id: z.string().uuid('Invalid drug UUID'),
-  batch_number: z.string().min(1, 'Batch number is required'),
-  expiry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD required'),
+  batch_number: z.string().trim().min(1, 'Batch number is required'),
+  expiry_date: z.string().refine(isValidCalendarDate, 'Valid YYYY-MM-DD expiry date required'),
   quantity: z.number().int().positive('Quantity must be greater than 0'),
 });
 

@@ -1,4 +1,5 @@
 import { supabase } from '../../config/supabase';
+import { assertValidUuid, requireSingle } from '../../utils/helpers';
 import {
   CreateConsultationInput,
   UpdateConsultationInput,
@@ -18,41 +19,47 @@ export const createConsultation = async (input: CreateConsultationInput) => {
 
   if (error) throw error;
 
-  // Insert embedded prescription items if provided
-  let insertedPrescriptions: any[] = [];
-  if (prescriptions && prescriptions.length > 0) {
-    const items = prescriptions.map((p) => ({
-      ...p,
-      consultation_id: consultation.id,
-    }));
-    const { data, error: presError } = await supabase
-      .from('prescription_items')
-      .insert(items)
-      .select();
-    if (presError) throw presError;
-    insertedPrescriptions = data || [];
-  }
+  try {
+    // Insert embedded prescription items if provided
+    let insertedPrescriptions: any[] = [];
+    if (prescriptions && prescriptions.length > 0) {
+      const items = prescriptions.map((p) => ({
+        ...p,
+        consultation_id: consultation.id,
+      }));
+      const { data, error: presError } = await supabase
+        .from('prescription_items')
+        .insert(items)
+        .select();
+      if (presError) throw presError;
+      insertedPrescriptions = data || [];
+    }
 
-  // Insert embedded referrals if provided
-  let insertedReferrals: any[] = [];
-  if (referrals && referrals.length > 0) {
-    const items = referrals.map((r) => ({
-      ...r,
-      consultation_id: consultation.id,
-    }));
-    const { data, error: refError } = await supabase
-      .from('referrals')
-      .insert(items)
-      .select();
-    if (refError) throw refError;
-    insertedReferrals = data || [];
-  }
+    // Insert embedded referrals if provided
+    let insertedReferrals: any[] = [];
+    if (referrals && referrals.length > 0) {
+      const items = referrals.map((r) => ({
+        ...r,
+        consultation_id: consultation.id,
+      }));
+      const { data, error: refError } = await supabase
+        .from('referrals')
+        .insert(items)
+        .select();
+      if (refError) throw refError;
+      insertedReferrals = data || [];
+    }
 
-  return {
-    ...consultation,
-    prescriptions: insertedPrescriptions,
-    referrals: insertedReferrals,
-  };
+    return {
+      ...consultation,
+      prescriptions: insertedPrescriptions,
+      referrals: insertedReferrals,
+    };
+  } catch (err) {
+    // Clean up parent row so unique appointment_id constraint isn't left orphaned
+    await supabase.from('consultations').delete().eq('id', consultation.id);
+    throw err;
+  }
 };
 
 export const listConsultations = async (params: {
@@ -75,8 +82,14 @@ export const listConsultations = async (params: {
     .order('created_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (params.patient_id) query = query.eq('patient_id', params.patient_id);
-  if (params.doctor_id) query = query.eq('doctor_id', params.doctor_id);
+  if (params.patient_id) {
+    assertValidUuid(params.patient_id, 'patient ID');
+    query = query.eq('patient_id', params.patient_id);
+  }
+  if (params.doctor_id) {
+    assertValidUuid(params.doctor_id, 'doctor ID');
+    query = query.eq('doctor_id', params.doctor_id);
+  }
   if (params.status) query = query.eq('status', params.status);
 
   const { data, error, count } = await query;
@@ -94,6 +107,7 @@ export const listConsultations = async (params: {
 };
 
 export const getConsultationById = async (id: string) => {
+  assertValidUuid(id, 'consultation ID');
   const { data, error } = await supabase
     .from('consultations')
     .select(
@@ -102,30 +116,24 @@ export const getConsultationById = async (id: string) => {
     .eq('id', id)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') throw Object.assign(new Error('Consultation not found'), { status: 404 });
-    throw error;
-  }
-  return data;
+  return requireSingle(data, error, 'Consultation not found');
 };
 
 export const getConsultationByAppointment = async (appointmentId: string) => {
+  assertValidUuid(appointmentId, 'appointment ID');
   const { data, error } = await supabase
     .from('consultations')
     .select(
-      '*, patient:patients(*), doctor:doctors(id, full_name, specialization), prescriptions:prescription_items(*), referrals:referrals(*)'
+      '*, patient:patients(*), doctor:doctors(id, full_name, specialization), appointment:appointments(*), prescriptions:prescription_items(*), referrals:referrals(*)'
     )
     .eq('appointment_id', appointmentId)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') throw Object.assign(new Error('Consultation not found for this appointment'), { status: 404 });
-    throw error;
-  }
-  return data;
+  return requireSingle(data, error, 'Consultation not found for this appointment');
 };
 
 export const updateConsultation = async (id: string, input: UpdateConsultationInput) => {
+  assertValidUuid(id, 'consultation ID');
   const { data, error } = await supabase
     .from('consultations')
     .update(input)
@@ -133,11 +141,12 @@ export const updateConsultation = async (id: string, input: UpdateConsultationIn
     .select()
     .single();
 
-  if (error) throw error;
-  return data;
+  requireSingle(data, error, 'Consultation not found');
+  return getConsultationById(id);
 };
 
 export const addPrescriptions = async (consultationId: string, items: PrescriptionItemInput[]) => {
+  await getConsultationById(consultationId);
   const rows = items.map((i) => ({ ...i, consultation_id: consultationId }));
   const { data, error } = await supabase
     .from('prescription_items')
@@ -149,6 +158,7 @@ export const addPrescriptions = async (consultationId: string, items: Prescripti
 };
 
 export const updatePrescriptionDispensed = async (itemId: string, dispensed: boolean) => {
+  assertValidUuid(itemId, 'prescription item ID');
   const { data, error } = await supabase
     .from('prescription_items')
     .update({ dispensed })
@@ -156,11 +166,11 @@ export const updatePrescriptionDispensed = async (itemId: string, dispensed: boo
     .select()
     .single();
 
-  if (error) throw error;
-  return data;
+  return requireSingle(data, error, 'Prescription item not found');
 };
 
 export const addReferral = async (consultationId: string, item: ReferralInput) => {
+  await getConsultationById(consultationId);
   const { data, error } = await supabase
     .from('referrals')
     .insert({ ...item, consultation_id: consultationId })

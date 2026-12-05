@@ -1,4 +1,5 @@
 import { supabase } from '../../config/supabase';
+import { assertValidUuid, requireSingle, sanitizePostgrestSearch } from '../../utils/helpers';
 import { CreatePatientInput, UpdatePatientInput } from './patient.schema';
 
 export const createPatient = async (data: CreatePatientInput) => {
@@ -28,7 +29,15 @@ export const listPatients = async (params: {
     .range(offset, offset + limit - 1);
 
   if (search) {
-    query = query.or(`first_name.ilike.%${search}%,last_name.ilike.%${search}%`);
+    const cleaned = sanitizePostgrestSearch(search);
+    if (cleaned) {
+      const tokens = cleaned.split(/\s+/).slice(0, 4);
+      for (const token of tokens) {
+        query = query.or(
+          `first_name.ilike.%${token}%,last_name.ilike.%${token}%,phone.ilike.%${token}%,uhid.ilike.%${token}%`
+        );
+      }
+    }
   }
 
   const { data: patients, error, count } = await query;
@@ -47,40 +56,28 @@ export const listPatients = async (params: {
 };
 
 export const getPatientById = async (id: string) => {
+  assertValidUuid(id, 'patient ID');
   const { data: patient, error } = await supabase
     .from('patients')
     .select('*')
     .eq('id', id)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') {
-      throw Object.assign(new Error('Patient not found'), { status: 404 });
-    }
-    throw error;
-  }
-
-  return patient;
+  return requireSingle(patient, error, 'Patient not found');
 };
 
 export const getPatientByUhid = async (uhid: string) => {
   const { data: patient, error } = await supabase
     .from('patients')
     .select('*')
-    .eq('uhid', uhid)
+    .eq('uhid', uhid.trim().toUpperCase())
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') {
-      throw Object.assign(new Error('Patient not found'), { status: 404 });
-    }
-    throw error;
-  }
-
-  return patient;
+  return requireSingle(patient, error, 'Patient not found');
 };
 
 export const updatePatient = async (id: string, data: UpdatePatientInput) => {
+  assertValidUuid(id, 'patient ID');
   const { data: patient, error } = await supabase
     .from('patients')
     .update(data)
@@ -88,17 +85,11 @@ export const updatePatient = async (id: string, data: UpdatePatientInput) => {
     .select()
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') {
-      throw Object.assign(new Error('Patient not found'), { status: 404 });
-    }
-    throw error;
-  }
-
-  return patient;
+  return requireSingle(patient, error, 'Patient not found');
 };
 
 export const softDeletePatient = async (id: string) => {
+  assertValidUuid(id, 'patient ID');
   const { data: patient, error } = await supabase
     .from('patients')
     .update({ is_active: false })
@@ -106,12 +97,5 @@ export const softDeletePatient = async (id: string) => {
     .select()
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') {
-      throw Object.assign(new Error('Patient not found'), { status: 404 });
-    }
-    throw error;
-  }
-
-  return patient;
+  return requireSingle(patient, error, 'Patient not found');
 };

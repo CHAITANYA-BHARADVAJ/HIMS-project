@@ -55,8 +55,17 @@ export const attachReportSchema = z.object({
   report_uploaded_by: z.string().uuid('Invalid uploader UUID'),
 });
 
+// Upload Report Binary (base64) via backend service_role
+export const uploadReportSchema = z.object({
+  file_name: z.string().trim().min(1, 'File name is required').max(255),
+  content_type: z.string().trim().min(1).default('application/pdf'),
+  file_base64: z.string().min(1, 'File content is required'),
+  report_uploaded_by: z.string().uuid('Invalid uploader UUID'),
+});
+
 export type CreateLabTestInput = z.infer<typeof createLabTestSchema>;
 export type CreateLabOrderInput = z.infer<typeof createLabOrderSchema>;
 export type UpdateLabOrderStatusInput = z.infer<typeof updateLabOrderStatusSchema>;
 export type UpdateLabItemResultInput = z.infer<typeof updateLabItemResultSchema>;
 export type AttachReportInput = z.infer<typeof attachReportSchema>;
+export type UploadReportInput = z.infer<typeof uploadReportSchema>;

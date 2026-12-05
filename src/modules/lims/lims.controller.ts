@@ -59,6 +59,12 @@ export const attachReport = asyncHandler(async (req: Request, res: Response) => 
   res.json({ success: true, data: order });
 });
 
+export const uploadReport = asyncHandler(async (req: Request, res: Response) => {
+  const id = req.params.id as string;
+  const order = await limsService.uploadReport(id, req.body);
+  res.json({ success: true, data: order });
+});
+
 export const getReportDownloadUrl = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const result = await limsService.getReportDownloadUrl(id);

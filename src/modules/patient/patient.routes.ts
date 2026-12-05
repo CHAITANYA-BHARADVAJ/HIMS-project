@@ -7,8 +7,8 @@ const router = Router();
 
 router.post('/', validate(createPatientSchema), patientController.createPatient);
 router.get('/', patientController.listPatients);
-router.get('/:id', patientController.getPatientById);
 router.get('/uhid/:uhid', patientController.getPatientByUhid);
+router.get('/:id', patientController.getPatientById);
 router.patch('/:id', validate(updatePatientSchema), patientController.updatePatient);
 router.delete('/:id', patientController.deletePatient);
 

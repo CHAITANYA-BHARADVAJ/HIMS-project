@@ -136,16 +136,21 @@ CREATE TRIGGER trg_appointments_updated
   BEFORE UPDATE ON appointments
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
--- Auto-assign token_number per department per day
+-- Auto-assign token_number per department per UTC day (concurrency-safe)
 CREATE OR REPLACE FUNCTION assign_token_number()
 RETURNS TRIGGER AS $$
+DECLARE
+  v_utc_date DATE;
 BEGIN
   IF NEW.token_number IS NULL THEN
+    v_utc_date := (NEW.scheduled_at AT TIME ZONE 'UTC')::DATE;
+    PERFORM pg_advisory_xact_lock(hashtext(NEW.department_id::TEXT || ':' || v_utc_date::TEXT));
+
     SELECT COALESCE(MAX(token_number), 0) + 1
       INTO NEW.token_number
       FROM appointments
      WHERE department_id = NEW.department_id
-       AND scheduled_at::DATE = NEW.scheduled_at::DATE;
+       AND (scheduled_at AT TIME ZONE 'UTC')::DATE = v_utc_date;
   END IF;
   RETURN NEW;
 END;
@@ -242,7 +247,7 @@ CREATE TABLE lab_tests_catalog (
   category         TEXT,                     -- e.g. 'Haematology', 'Biochemistry'
   default_unit     TEXT,
   reference_range  TEXT,
-  price            NUMERIC(10,2) DEFAULT 0,
+  price            NUMERIC(10,2) DEFAULT 0 CHECK (price >= 0),
   is_active        BOOLEAN DEFAULT TRUE,
   created_at       TIMESTAMPTZ DEFAULT NOW()
 );
@@ -256,10 +261,10 @@ CREATE TABLE lab_orders (
   status           lab_order_status_enum DEFAULT 'pending',
   priority         lab_priority_enum DEFAULT 'routine',
   -- Report stored in Supabase Storage (replaces S3)
-  report_path      TEXT,                     -- storage bucket path, e.g. 'lab-reports/2026/09/order-id.pdf'
+  report_path      TEXT,                     -- storage bucket path, e.g. '2026/09/order-id.pdf'
   report_file_name TEXT,
   report_uploaded_at TIMESTAMPTZ,
-  report_uploaded_by UUID REFERENCES doctors(id),
+  report_uploaded_by UUID,                   -- staff / lab tech / signing doctor UUID
   created_at       TIMESTAMPTZ DEFAULT NOW(),
   updated_at       TIMESTAMPTZ DEFAULT NOW()
 );
@@ -303,7 +308,7 @@ CREATE TABLE drugs (
   category        TEXT,
   unit            drug_unit_enum,
   price_per_unit  NUMERIC(10,2) NOT NULL CHECK (price_per_unit >= 0),
-  reorder_level   INT DEFAULT 10,
+  reorder_level   INT DEFAULT 10 CHECK (reorder_level >= 0),
   is_active       BOOLEAN DEFAULT TRUE,
   created_at      TIMESTAMPTZ DEFAULT NOW(),
   updated_at      TIMESTAMPTZ DEFAULT NOW()
@@ -369,8 +374,14 @@ DECLARE
   v_batch       RECORD;
   v_total       NUMERIC := 0;
   v_unit_price  NUMERIC;
+  v_drug_name   TEXT;
+  v_resolved_name TEXT;
   v_remaining   INT;
 BEGIN
+  IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
+    RAISE EXCEPTION 'At least one item is required to dispense';
+  END IF;
+
   -- Create the dispense order
   INSERT INTO dispense_orders (patient_id, prescription_id, dispensed_by, total_amount)
   VALUES (p_patient_id, p_prescription_id, p_dispensed_by, 0)
@@ -378,11 +389,22 @@ BEGIN
 
   -- Process each item
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_items) LOOP
-    v_remaining := (v_item->>'quantity')::INT;
+    v_remaining := COALESCE((v_item->>'quantity')::INT, 0);
+    IF v_remaining <= 0 THEN
+      RAISE EXCEPTION 'Dispense quantity must be greater than 0';
+    END IF;
 
-    -- Get drug price
-    SELECT price_per_unit INTO v_unit_price
-      FROM drugs WHERE id = (v_item->>'drug_id')::UUID;
+    -- Get active drug price & catalog name
+    SELECT price_per_unit, name INTO v_unit_price, v_drug_name
+      FROM drugs
+     WHERE id = (v_item->>'drug_id')::UUID
+       AND is_active = TRUE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Drug % not found or inactive', COALESCE(NULLIF(v_item->>'drug_name', ''), v_item->>'drug_id');
+    END IF;
+
+    v_resolved_name := COALESCE(NULLIF(v_item->>'drug_name', ''), v_drug_name);
 
     -- Deduct from batches FIFO (earliest expiry first), skip expired
     FOR v_batch IN
@@ -401,7 +423,7 @@ BEGIN
         INSERT INTO dispense_order_items
           (dispense_order_id, drug_id, drug_name, batch_id, quantity, unit_price)
         VALUES
-          (v_order_id, (v_item->>'drug_id')::UUID, v_item->>'drug_name',
+          (v_order_id, (v_item->>'drug_id')::UUID, v_resolved_name,
            v_batch.id, v_remaining, v_unit_price);
 
         v_total := v_total + (v_remaining * v_unit_price);
@@ -412,7 +434,7 @@ BEGIN
         INSERT INTO dispense_order_items
           (dispense_order_id, drug_id, drug_name, batch_id, quantity, unit_price)
         VALUES
-          (v_order_id, (v_item->>'drug_id')::UUID, v_item->>'drug_name',
+          (v_order_id, (v_item->>'drug_id')::UUID, v_resolved_name,
            v_batch.id, v_batch.quantity, v_unit_price);
 
         v_total := v_total + (v_batch.quantity * v_unit_price);
@@ -421,12 +443,17 @@ BEGIN
     END LOOP;
 
     IF v_remaining > 0 THEN
-      RAISE EXCEPTION 'Insufficient stock for drug %', v_item->>'drug_name';
+      RAISE EXCEPTION 'Insufficient stock for drug %', v_resolved_name;
     END IF;
   END LOOP;
 
   -- Update total
   UPDATE dispense_orders SET total_amount = v_total WHERE id = v_order_id;
+
+  -- Atomically mark linked prescription item dispensed when provided
+  IF p_prescription_id IS NOT NULL THEN
+    UPDATE prescription_items SET dispensed = TRUE WHERE id = p_prescription_id;
+  END IF;
 
   RETURN v_order_id;
 END;
@@ -452,8 +479,8 @@ CREATE TABLE invoices (
   patient_id       UUID NOT NULL REFERENCES patients(id),
   visit_date       DATE NOT NULL,
   status           invoice_status_enum DEFAULT 'draft',
-  discount_amount  NUMERIC(10,2) DEFAULT 0,
-  tax_amount       NUMERIC(10,2) DEFAULT 0,
+  discount_amount  NUMERIC(10,2) DEFAULT 0 CHECK (discount_amount >= 0),
+  tax_amount       NUMERIC(10,2) DEFAULT 0 CHECK (tax_amount >= 0),
   total_amount     NUMERIC(10,2),            -- computed on issue
   created_at       TIMESTAMPTZ DEFAULT NOW(),
   updated_at       TIMESTAMPTZ DEFAULT NOW()
@@ -507,8 +534,11 @@ SELECT
   i.tax_amount,
   COALESCE(li.subtotal, 0) - i.discount_amount + i.tax_amount AS total,
   COALESCE(py.amount_paid, 0)                                 AS amount_paid,
-  COALESCE(li.subtotal, 0) - i.discount_amount + i.tax_amount
-    - COALESCE(py.amount_paid, 0)                              AS balance_due
+  CASE
+    WHEN i.status = 'cancelled' THEN 0
+    ELSE COALESCE(li.subtotal, 0) - i.discount_amount + i.tax_amount
+      - COALESCE(py.amount_paid, 0)
+  END                                                         AS balance_due
 FROM invoices i
 LEFT JOIN (
   SELECT invoice_id, SUM(line_total) AS subtotal
@@ -565,3 +595,8 @@ BEGIN
   END LOOP;
 END;
 $$;
+
+-- Ensure private lab-reports Storage bucket exists
+INSERT INTO storage.buckets (id, name, public)
+VALUES ('lab-reports', 'lab-reports', false)
+ON CONFLICT (id) DO NOTHING;

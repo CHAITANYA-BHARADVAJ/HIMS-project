@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidCalendarDate } from '../../utils/helpers';
 
 export const invoiceStatusEnum = z.enum([
   'draft',
@@ -41,7 +42,7 @@ export const paymentInputSchema = z.object({
 
 export const createInvoiceSchema = z.object({
   patient_id: z.string().uuid('Invalid patient UUID'),
-  visit_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD required'),
+  visit_date: z.string().refine(isValidCalendarDate, 'Valid YYYY-MM-DD visit date required'),
   discount_amount: z.number().min(0).default(0),
   tax_amount: z.number().min(0).default(0),
   line_items: z.array(lineItemInputSchema).optional(),

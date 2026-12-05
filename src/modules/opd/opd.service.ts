@@ -1,4 +1,5 @@
 import { supabase } from '../../config/supabase';
+import { assertValidUuid, httpError, isValidCalendarDate, requireSingle } from '../../utils/helpers';
 import {
   CreateDepartmentInput,
   CreateDoctorInput,
@@ -36,6 +37,7 @@ export const listDoctors = async (filter?: { department_id?: string; is_availabl
     .order('full_name');
 
   if (filter?.department_id) {
+    assertValidUuid(filter.department_id, 'department ID');
     query = query.eq('department_id', filter.department_id);
   }
   if (filter?.is_available !== undefined) {
@@ -48,17 +50,14 @@ export const listDoctors = async (filter?: { department_id?: string; is_availabl
 };
 
 export const getDoctorById = async (id: string) => {
+  assertValidUuid(id, 'doctor ID');
   const { data, error } = await supabase
     .from('doctors')
     .select('*, department:departments(id, name, code)')
     .eq('id', id)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') throw Object.assign(new Error('Doctor not found'), { status: 404 });
-    throw error;
-  }
-  return data;
+  return requireSingle(data, error, 'Doctor not found');
 };
 
 export const createDoctor = async (input: CreateDoctorInput) => {
@@ -72,18 +71,30 @@ export const createDoctor = async (input: CreateDoctorInput) => {
 };
 
 export const updateDoctor = async (id: string, input: UpdateDoctorInput) => {
+  assertValidUuid(id, 'doctor ID');
   const { data, error } = await supabase
     .from('doctors')
     .update(input)
     .eq('id', id)
-    .select()
+    .select('*, department:departments(id, name, code)')
     .single();
-  if (error) throw error;
-  return data;
+  return requireSingle(data, error, 'Doctor not found');
 };
 
 // --- APPOINTMENTS ---
 export const createAppointment = async (input: CreateAppointmentInput) => {
+  // Ensure patient exists and is active
+  const { data: patient, error: patientError } = await supabase
+    .from('patients')
+    .select('id, is_active')
+    .eq('id', input.patient_id)
+    .single();
+
+  const checkedPatient = requireSingle(patient, patientError, 'Patient not found');
+  if (!checkedPatient.is_active) {
+    throw httpError(400, 'Cannot book appointment for an inactive patient');
+  }
+
   // DB trigger auto-assigns token_number
   const { data, error } = await supabase
     .from('appointments')
@@ -116,11 +127,23 @@ export const listAppointments = async (params: {
     .order('scheduled_at', { ascending: false })
     .range(offset, offset + limit - 1);
 
-  if (params.patient_id) query = query.eq('patient_id', params.patient_id);
-  if (params.doctor_id) query = query.eq('doctor_id', params.doctor_id);
-  if (params.department_id) query = query.eq('department_id', params.department_id);
+  if (params.patient_id) {
+    assertValidUuid(params.patient_id, 'patient ID');
+    query = query.eq('patient_id', params.patient_id);
+  }
+  if (params.doctor_id) {
+    assertValidUuid(params.doctor_id, 'doctor ID');
+    query = query.eq('doctor_id', params.doctor_id);
+  }
+  if (params.department_id) {
+    assertValidUuid(params.department_id, 'department ID');
+    query = query.eq('department_id', params.department_id);
+  }
   if (params.status) query = query.eq('status', params.status);
   if (params.date) {
+    if (!isValidCalendarDate(params.date)) {
+      throw httpError(400, 'Invalid date filter (expected YYYY-MM-DD)');
+    }
     const startOfDay = `${params.date}T00:00:00.000Z`;
     const endOfDay = `${params.date}T23:59:59.999Z`;
     query = query.gte('scheduled_at', startOfDay).lte('scheduled_at', endOfDay);
@@ -141,31 +164,32 @@ export const listAppointments = async (params: {
 };
 
 export const getAppointmentById = async (id: string) => {
+  assertValidUuid(id, 'appointment ID');
   const { data, error } = await supabase
     .from('appointments')
     .select('*, patient:patients(id, uhid, first_name, last_name, phone), doctor:doctors(id, full_name), department:departments(id, name, code)')
     .eq('id', id)
     .single();
 
-  if (error) {
-    if (error.code === 'PGRST116') throw Object.assign(new Error('Appointment not found'), { status: 404 });
-    throw error;
-  }
-  return data;
+  return requireSingle(data, error, 'Appointment not found');
 };
 
 export const updateAppointmentStatus = async (id: string, input: UpdateAppointmentStatusInput) => {
+  assertValidUuid(id, 'appointment ID');
   const { data, error } = await supabase
     .from('appointments')
     .update({ status: input.status })
     .eq('id', id)
     .select()
     .single();
-  if (error) throw error;
-  return data;
+  return requireSingle(data, error, 'Appointment not found');
 };
 
 export const getDepartmentQueue = async (departmentId: string, dateStr: string) => {
+  assertValidUuid(departmentId, 'department ID');
+  if (!isValidCalendarDate(dateStr)) {
+    throw httpError(400, 'Invalid queue date (expected YYYY-MM-DD)');
+  }
   const startOfDay = `${dateStr}T00:00:00.000Z`;
   const endOfDay = `${dateStr}T23:59:59.999Z`;
 
