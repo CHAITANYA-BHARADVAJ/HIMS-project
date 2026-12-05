@@ -24,18 +24,61 @@ fi
 EC2_IP=$(curl -s http://checkip.amazonaws.com || curl -s ifconfig.me || echo "")
 echo "🌐 Detected EC2 Public IP: ${EC2_IP:-'<unable to auto-detect>'}"
 
-# 3. Check for .env file
+generate_jwt_secret() {
+    if command -v openssl &> /dev/null; then
+        openssl rand -hex 32
+    else
+        head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'
+    fi
+}
+
+read_env_var() {
+    grep -E "^${1}=" .env 2>/dev/null | tail -n 1 | cut -d '=' -f2- | tr -d '\r' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^"//;s/"$//' || true
+}
+
+upsert_env_var() {
+    (grep -v "^${1}=" .env 2>/dev/null || true) > .env.tmp && mv .env.tmp .env
+    printf '%s=%s\n' "$1" "$2" >> .env
+}
+
+# 3. Check & prepare .env file
 if [ ! -f .env ]; then
     echo "📝 Creating .env from .env.example..."
     cp .env.example .env
 
     if [ -n "$EC2_IP" ]; then
-        sed -i "s/DOMAIN=.*/DOMAIN=${EC2_IP}.nip.io/" .env
+        upsert_env_var "DOMAIN" "${EC2_IP}.nip.io"
     fi
+
+    AUTO_JWT_SECRET=$(generate_jwt_secret)
+    upsert_env_var "JWT_SECRET" "$AUTO_JWT_SECRET"
 
     echo "⚠️  PLEASE UPDATE .env WITH YOUR REAL SUPABASE CREDENTIALS:"
     echo "    nano .env"
     echo "Then re-run this script: ./deploy-ec2.sh"
+    exit 1
+fi
+
+# Ensure JWT_SECRET exists and is not left as the example placeholder (handles upgrades of older .env files)
+CURRENT_JWT=$(read_env_var "JWT_SECRET")
+if [ -z "$CURRENT_JWT" ] || [ "${#CURRENT_JWT}" -lt 16 ] || [ "$CURRENT_JWT" = "replace-with-a-long-random-secret-key" ]; then
+    AUTO_JWT_SECRET=$(generate_jwt_secret)
+    upsert_env_var "JWT_SECRET" "$AUTO_JWT_SECRET"
+    echo "🔐 Auto-generated strong JWT_SECRET in backend/.env."
+fi
+
+# Auto-update placeholder DOMAIN when EC2_IP is detected
+CURRENT_DOMAIN=$(read_env_var "DOMAIN")
+if [ -n "$EC2_IP" ] && { [ -z "$CURRENT_DOMAIN" ] || [ "$CURRENT_DOMAIN" = "13.233.50.12.nip.io" ]; }; then
+    upsert_env_var "DOMAIN" "${EC2_IP}.nip.io"
+    echo "🌐 Updated DOMAIN=${EC2_IP}.nip.io in backend/.env."
+fi
+
+# Fail cleanly if Supabase credentials are still example placeholders
+CURRENT_SB_URL=$(read_env_var "SUPABASE_URL")
+CURRENT_SB_KEY=$(read_env_var "SUPABASE_SERVICE_ROLE_KEY")
+if [ -z "$CURRENT_SB_URL" ] || [ "$CURRENT_SB_URL" = "https://your-project.supabase.co" ] || [ -z "$CURRENT_SB_KEY" ] || [ "$CURRENT_SB_KEY" = "eyJ..." ]; then
+    echo "❌ Please configure real SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in $(pwd)/.env before deploying."
     exit 1
 fi
 
@@ -66,4 +109,6 @@ if [ -n "$EC2_IP" ]; then
 else
     echo "  • Localhost:        http://localhost:3000/health"
 fi
+echo ""
+echo "📌 Remember to run supabase/03_auth_and_upgrades.sql in Supabase SQL Editor if upgrading an existing DB."
 echo "=========================================================="

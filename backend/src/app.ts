@@ -3,6 +3,8 @@ import cors from 'cors';
 import { errorHandler } from './middleware/errorHandler';
 
 // Module routes
+import authRoutes from './modules/auth/auth.routes';
+import adminRoutes from './modules/admin/admin.routes';
 import patientRoutes from './modules/patient/patient.routes';
 import opdRoutes from './modules/opd/opd.routes';
 import clinicalRoutes from './modules/clinical/clinical.routes';
@@ -42,6 +44,8 @@ app.get('/api', (_req, res) => {
     message: 'HIMS Backend REST API',
     version: '1.0.0',
     modules: {
+      auth: '/api/auth (staff login, patient login, current session)',
+      admin: '/api/admin (staff accounts management)',
       patient: '/api/patients',
       opd: '/api/opd (departments, doctors, appointments, queues)',
       clinical: '/api/clinical (consultations, prescriptions, referrals)',
@@ -53,6 +57,8 @@ app.get('/api', (_req, res) => {
 });
 
 // Register module routes
+app.use('/api/auth', authRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/patients', patientRoutes);
 app.use('/api/opd', opdRoutes);
 app.use('/api/clinical', clinicalRoutes);

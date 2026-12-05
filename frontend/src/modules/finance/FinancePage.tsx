@@ -15,6 +15,8 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/DataStat
 import { Field, Input, Select } from '@/components/ui/FormControls';
 import { Pagination } from '@/components/ui/Pagination';
 import { PatientSelect } from '@/components/ui/PatientSelect';
+import { ModuleHeader } from '@/components/layout/ModuleHeader';
+import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { InvoiceDetailDrawer } from './InvoiceDetailDrawer';
 
 const INVOICE_STATUSES: InvoiceStatus[] = [
@@ -171,44 +173,48 @@ export function FinancePage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Billing & Finance
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Aggregate consultation, lab, and pharmacy charges, issue invoices, and record multi-method payments.
-          </p>
-        </div>
-
-        {permissions.canCreateInvoice && (
-          <Button
-            onClick={() => {
-              setInvPatientId('');
-              setInvPatient(null);
-              setVisitDate(todayYYYYMMDD());
-              setDiscountAmount('0');
-              setTaxAmount('0');
-              setLineItems([
-                {
-                  charge_type: 'consultation',
-                  description: 'OPD Consultation',
-                  quantity: 1,
-                  unit_price: 500,
-                },
-              ]);
-              setCreateOpen(true);
-            }}
-          >
-            <Plus className="h-4 w-4" weight="bold" />
-            Create Invoice
-          </Button>
-        )}
-      </div>
+      <ModuleHeader
+        badge="Revenue & Ledger"
+        title="Billing & Finance"
+        description="Aggregate consultation, diagnostic, and pharmacy charges, issue invoices, and settle payments online or over the counter."
+        icon={Receipt}
+        stats={[
+          { label: 'Invoices Loaded', value: invoices.length, tone: 'accent' },
+          {
+            label: 'Unsettled',
+            value: invoices.filter((i) => ['draft', 'issued', 'partially_paid'].includes(i.status)).length,
+          },
+        ]}
+        actions={
+          permissions.canCreateInvoice && (
+            <Button
+              onClick={() => {
+                setInvPatientId('');
+                setInvPatient(null);
+                setVisitDate(todayYYYYMMDD());
+                setDiscountAmount('0');
+                setTaxAmount('0');
+                setLineItems([
+                  {
+                    charge_type: 'consultation',
+                    description: 'OPD Consultation',
+                    quantity: 1,
+                    unit_price: 500,
+                  },
+                ]);
+                setCreateOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" weight="bold" />
+              Create Invoice
+            </Button>
+          )
+        }
+      />
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-2">
-        <Field label="Patient (also loads SQL Billing Summary)">
+      <SpotlightCard surface="glass" className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2">
+        <Field label="Patient (also loads billing summary)">
           <PatientSelect
             value={filterPatientId}
             selectedPatient={filterPatient}
@@ -235,29 +241,29 @@ export function FinancePage() {
             ))}
           </Select>
         </Field>
-      </div>
+      </SpotlightCard>
 
-      {/* Patient SQL View Summary Banner */}
+      {/* Patient Billing Summary Banner */}
       {filterPatientId && patientSummaries.length > 0 && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <SpotlightCard interactive className="p-4">
             <span className="text-xs text-[var(--text-muted)]">Patient Total Billed</span>
-            <p className="mt-1 font-mono text-lg font-semibold tabular-nums">
+            <p className="mt-1 font-mono fluid-kpi font-semibold tabular-nums">
               {formatINR(activePatientSummaries.reduce((s, r) => s + Number(r.total || 0), 0))}
             </p>
-          </div>
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          </SpotlightCard>
+          <SpotlightCard interactive className="p-4">
             <span className="text-xs text-[var(--text-muted)]">Total Collected</span>
-            <p className="mt-1 font-mono text-lg font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+            <p className="mt-1 font-mono fluid-kpi font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
               {formatINR(patientSummaries.reduce((s, r) => s + Number(r.amount_paid || 0), 0))}
             </p>
-          </div>
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          </SpotlightCard>
+          <SpotlightCard interactive className="p-4">
             <span className="text-xs text-[var(--text-muted)]">Outstanding Balance</span>
-            <p className="mt-1 font-mono text-lg font-semibold text-rose-700 dark:text-rose-400 tabular-nums">
+            <p className="mt-1 font-mono fluid-kpi font-semibold text-rose-700 dark:text-rose-400 tabular-nums">
               {formatINR(activePatientSummaries.reduce((s, r) => s + Number(r.balance_due || 0), 0))}
             </p>
-          </div>
+          </SpotlightCard>
         </div>
       )}
 
@@ -273,11 +279,11 @@ export function FinancePage() {
           description="Create an invoice to bill consultations, lab panels, and dispensed medications."
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <SpotlightCard className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-secondary)]">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-xs font-medium text-[var(--text-secondary)]">
                   <th className="px-4 py-2.5">Patient</th>
                   <th className="px-4 py-2.5">Visit Date</th>
                   <th className="px-4 py-2.5">Items</th>
@@ -338,7 +344,7 @@ export function FinancePage() {
             </table>
           </div>
           <Pagination pagination={invoicesQuery.data?.pagination} onPageChange={setPage} />
-        </div>
+        </SpotlightCard>
       )}
 
       {/* Create Invoice Drawer */}

@@ -20,6 +20,8 @@ yarn-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+.omg/
+.vite-temp/
 
 # Caddy runtime volumes
 caddy_data/

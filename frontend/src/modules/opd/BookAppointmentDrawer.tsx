@@ -186,7 +186,7 @@ export function BookAppointmentDrawer({
         <Field
           label="Scheduled Date & Time"
           required
-          hint="Converted to ISO 8601 UTC timestamp for backend token sequencing."
+          hint="Automatically assigns the next available OPD token for your visit date."
         >
           <Input
             type="datetime-local"

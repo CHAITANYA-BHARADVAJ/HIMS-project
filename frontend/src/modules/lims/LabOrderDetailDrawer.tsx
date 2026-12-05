@@ -12,7 +12,7 @@ import { isSupabaseStorageConfigured } from '@/lib/env';
 import { uploadLabReportToStorage } from '@/lib/supabase';
 import { formatDateTime, fullPatientName } from '@/lib/format';
 import { limsService, opdService } from '@/services/hims';
-import { LabOrderItem, LabOrderStatus, LabTestCatalogItem } from '@/types/hims';
+import { ApiResponse, LabOrder, LabOrderItem, LabOrderStatus, LabTestCatalogItem } from '@/types/hims';
 import { useRole } from '@/context/RoleContext';
 import { useToast } from '@/context/ToastContext';
 import { Badge, formatStatusLabel, statusTone } from '@/components/ui/Badge';
@@ -167,22 +167,52 @@ export function LabOrderDetailDrawer({
 
   const statusMutation = useMutation({
     mutationFn: (status: LabOrderStatus) => limsService.updateOrderStatus(order!.id, status),
+    onMutate: async (status) => {
+      const id = order!.id;
+      await queryClient.cancelQueries({ queryKey: ['lims-order-detail', id] });
+      await queryClient.cancelQueries({ queryKey: ['lims-orders'] });
+
+      const prevDetail = queryClient.getQueryData<LabOrder>(['lims-order-detail', id]);
+      const prevLists = queryClient.getQueriesData<ApiResponse<LabOrder[]>>({
+        queryKey: ['lims-orders'],
+      });
+
+      queryClient.setQueryData<LabOrder>(['lims-order-detail', id], (old) =>
+        old ? { ...old, status } : old
+      );
+      queryClient.setQueriesData<ApiResponse<LabOrder[]>>({ queryKey: ['lims-orders'] }, (old) =>
+        old
+          ? {
+              ...old,
+              data: old.data.map((o) => (o.id === id ? { ...o, status } : o)),
+            }
+          : old
+      );
+
+      return { id, prevDetail, prevLists };
+    },
     onSuccess: (_res, status) => {
-      queryClient.invalidateQueries({ queryKey: ['lims-order-detail', order!.id] });
-      queryClient.invalidateQueries({ queryKey: ['lims-orders'] });
-      queryClient.invalidateQueries({ queryKey: ['overview-labs'] });
-      queryClient.invalidateQueries({ queryKey: ['patient-labs', order!.patient_id] });
       pushToast({
         type: 'success',
         title: `Lab order status: ${formatStatusLabel(status)}`,
       });
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      if (ctx) {
+        queryClient.setQueryData(['lims-order-detail', ctx.id], ctx.prevDetail);
+        ctx.prevLists?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      }
       pushToast({
         type: 'error',
-        title: 'Status update failed',
+        title: 'Status update failed — reverted',
         description: err instanceof Error ? err.message : 'Unable to update status',
       });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['lims-order-detail', order!.id] });
+      queryClient.invalidateQueries({ queryKey: ['lims-orders'] });
+      queryClient.invalidateQueries({ queryKey: ['overview-labs'] });
+      queryClient.invalidateQueries({ queryKey: ['patient-labs', order!.patient_id] });
     },
   });
 
@@ -666,14 +696,14 @@ export function LabOrderDetailDrawer({
           </section>
 
           {/* PDF Report Storage Section */}
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+          <section className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                  Signed PDF Report (Supabase Storage)
+                  Verified PDF Lab Report
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Private bucket <code className="font-mono">lab-reports</code> with 5-minute signed downloads.
+                  Encrypted digital report attachment with secure temporary download access.
                 </p>
               </div>
               {order.report_path && (
@@ -684,13 +714,13 @@ export function LabOrderDetailDrawer({
                   onClick={() => downloadMutation.mutate()}
                 >
                   <DownloadSimple className="h-3.5 w-3.5" weight="bold" />
-                  Download Signed PDF
+                  Download Report PDF
                 </Button>
               )}
             </div>
 
             {order.report_path && (
-              <div className="mt-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs">
+              <div className="mt-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2 text-xs">
                 <p className="font-medium text-[var(--text-primary)]">
                   Attached: {order.report_file_name}
                 </p>
@@ -703,8 +733,8 @@ export function LabOrderDetailDrawer({
             {permissions.canUploadLabReport && (
               <div className="mt-4 space-y-3 border-t border-[var(--border-subtle)] pt-4">
                 <Field
-                  label="Signing / Uploading Doctor (FK: doctors.id)"
-                  hint="Database requires report_uploaded_by to reference a valid doctor record."
+                  label="Signing Pathologist / Physician"
+                  hint="Recorded as the verifying medical officer for this report."
                 >
                   <Select
                     value={reportUploaderId}
@@ -719,7 +749,7 @@ export function LabOrderDetailDrawer({
                 </Field>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]">
+                  <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-hover)]">
                     <UploadSimple className="h-3.5 w-3.5 text-[var(--accent)]" weight="bold" />
                     {uploadingPdf ? 'Uploading PDF...' : 'Upload PDF Report'}
                     <input
@@ -731,7 +761,7 @@ export function LabOrderDetailDrawer({
                     />
                   </label>
                   <span className="text-xs text-[var(--text-muted)]">
-                    Uploads to <code className="font-mono">lab-reports</code> via backend service role (max 10 MB).
+                    Attach verified PDF document (max 10 MB).
                   </span>
                 </div>
 

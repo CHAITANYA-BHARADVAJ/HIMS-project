@@ -2,12 +2,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   ArrowRight,
+  CalendarCheck,
   CalendarPlus,
   Flask,
   Pill,
+  Pulse,
   Receipt,
   Stethoscope,
   UserPlus,
+  Users,
   Warning,
 } from '@phosphor-icons/react';
 import {
@@ -17,15 +20,18 @@ import {
   patientService,
   pharmacyService,
 } from '@/services/hims';
-import { useRole } from '@/context/RoleContext';
+import { ENTITY_PORTALS, useRole } from '@/context/RoleContext';
 import { formatDateTime, formatINR, fullPatientName } from '@/lib/format';
+import { navigateWithTransition } from '@/lib/viewTransition';
 import { Badge, formatStatusLabel, statusTone } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
 import { ErrorBanner } from '@/components/ui/DataState';
+import { SpotlightCard } from '@/components/ui/SpotlightCard';
+import { MagneticButton } from '@/components/ui/MagneticButton';
+import { KineticText } from '@/components/ui/KineticText';
 
 export function OverviewPage() {
   const navigate = useNavigate();
-  const { permissions, hasModuleAccess } = useRole();
+  const { permissions, hasModuleAccess, entityRole, sessionUser } = useRole();
 
   const patientsQuery = useQuery({
     queryKey: ['overview-patients'],
@@ -61,187 +67,309 @@ export function OverviewPage() {
   const activeOpdCount = recentAppointments.filter((a) =>
     ['scheduled', 'checked_in', 'in_progress'].includes(a.status)
   ).length;
+  const checkedInCount = recentAppointments.filter((a) => a.status === 'checked_in').length;
+
   const recentLabOrders = labOrdersQuery.data?.data || [];
   const pendingLabsCount = recentLabOrders.filter((o) =>
     ['pending', 'sample_collected', 'processing'].includes(o.status)
   ).length;
+
   const lowStockDrugs = lowStockQuery.data?.data || [];
   const recentInvoices = invoicesQuery.data?.data || [];
-  const openInvoicesCount = recentInvoices.filter((i) =>
+  const openInvoices = recentInvoices.filter((i) =>
     ['draft', 'issued', 'partially_paid'].includes(i.status)
-  ).length;
+  );
+
+  const portalMeta = ENTITY_PORTALS[entityRole];
 
   return (
     <div className="space-y-6">
-      {/* Header & Role Quick Actions */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            {permissions.label} Workspace
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">{permissions.description}</p>
-        </div>
+      {/* Asymmetric Hero Command Banner & Quick Action Strip */}
+      <SpotlightCard surface="glass" className="p-5 sm:p-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--accent)]/30 bg-[var(--accent-soft)] px-2.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-[var(--accent-soft-text)]">
+                <Pulse className="h-3 w-3" weight="bold" />
+                {portalMeta.department}
+              </span>
+              {sessionUser?.identifier && (
+                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                  ID: {sessionUser.identifier}
+                </span>
+              )}
+            </div>
+            <KineticText
+              as="h2"
+              text={`${permissions.label} Workspace`}
+              className="fluid-title block font-semibold text-[var(--text-primary)]"
+            />
+            <p className="max-w-2xl text-xs leading-relaxed text-[var(--text-secondary)]">
+              {permissions.description}
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {permissions.canRegisterPatient && (
-            <Button size="sm" onClick={() => navigate('/patients?action=new')}>
-              <UserPlus className="h-3.5 w-3.5" weight="bold" />
-              Register Patient
-            </Button>
-          )}
-          {permissions.canBookAppointment && (
-            <Button size="sm" variant="secondary" onClick={() => navigate('/opd')}>
-              <CalendarPlus className="h-3.5 w-3.5" weight="bold" />
-              OPD
-            </Button>
-          )}
-          {permissions.canWriteConsultation && (
-            <Button
-              size="sm"
-              variant={permissions.canRegisterPatient ? 'secondary' : 'primary'}
-              onClick={() => navigate('/clinical')}
-            >
-              <Stethoscope className="h-3.5 w-3.5" weight="bold" />
-              EMR
-            </Button>
-          )}
-          {permissions.canEnterLabResults && (
-            <Button
-              size="sm"
-              variant={
-                permissions.canRegisterPatient || permissions.canWriteConsultation
-                  ? 'secondary'
-                  : 'primary'
-              }
-              onClick={() => navigate('/lims')}
-            >
-              <Flask className="h-3.5 w-3.5" weight="bold" />
-              Labs
-            </Button>
-          )}
-          {permissions.canDispensePharmacy && (
-            <Button
-              size="sm"
-              variant={
-                permissions.canRegisterPatient ||
-                permissions.canWriteConsultation ||
-                permissions.canEnterLabResults
-                  ? 'secondary'
-                  : 'primary'
-              }
-              onClick={() => navigate('/pharmacy')}
-            >
-              <Pill className="h-3.5 w-3.5" weight="bold" />
-              Dispense
-            </Button>
-          )}
-          {permissions.canCreateInvoice && (
-            <Button
-              size="sm"
-              variant={
-                permissions.canRegisterPatient ||
-                permissions.canWriteConsultation ||
-                permissions.canEnterLabResults ||
-                permissions.canDispensePharmacy
-                  ? 'secondary'
-                  : 'primary'
-              }
-              onClick={() => navigate('/finance')}
-            >
-              <Receipt className="h-3.5 w-3.5" weight="bold" />
-              Billing
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {permissions.canRegisterPatient && (
+              <MagneticButton
+                size="sm"
+                onClick={() => navigateWithTransition(navigate, '/patients?action=new')}
+                secondaryLabel="New UHID"
+              >
+                <UserPlus className="h-3.5 w-3.5" weight="bold" />
+                Register Patient
+              </MagneticButton>
+            )}
+            {permissions.canBookAppointment && (
+              <MagneticButton
+                size="sm"
+                variant="secondary"
+                onClick={() => navigateWithTransition(navigate, '/opd')}
+              >
+                <CalendarPlus className="h-3.5 w-3.5" weight="bold" />
+                OPD Queue
+              </MagneticButton>
+            )}
+            {permissions.canWriteConsultation && (
+              <MagneticButton
+                size="sm"
+                variant={permissions.canRegisterPatient ? 'secondary' : 'primary'}
+                onClick={() => navigateWithTransition(navigate, '/clinical')}
+              >
+                <Stethoscope className="h-3.5 w-3.5" weight="bold" />
+                Clinical EMR
+              </MagneticButton>
+            )}
+            {permissions.canEnterLabResults && (
+              <MagneticButton
+                size="sm"
+                variant={
+                  permissions.canRegisterPatient || permissions.canWriteConsultation
+                    ? 'secondary'
+                    : 'primary'
+                }
+                onClick={() => navigateWithTransition(navigate, '/lims')}
+              >
+                <Flask className="h-3.5 w-3.5" weight="bold" />
+                Labs
+              </MagneticButton>
+            )}
+            {permissions.canDispensePharmacy && (
+              <MagneticButton
+                size="sm"
+                variant={
+                  permissions.canRegisterPatient ||
+                  permissions.canWriteConsultation ||
+                  permissions.canEnterLabResults
+                    ? 'secondary'
+                    : 'primary'
+                }
+                onClick={() => navigateWithTransition(navigate, '/pharmacy')}
+              >
+                <Pill className="h-3.5 w-3.5" weight="bold" />
+                Dispense
+              </MagneticButton>
+            )}
+            {permissions.canCreateInvoice && (
+              <MagneticButton
+                size="sm"
+                variant={
+                  permissions.canRegisterPatient ||
+                  permissions.canWriteConsultation ||
+                  permissions.canEnterLabResults ||
+                  permissions.canDispensePharmacy
+                    ? 'secondary'
+                    : 'primary'
+                }
+                onClick={() => navigateWithTransition(navigate, '/finance')}
+              >
+                <Receipt className="h-3.5 w-3.5" weight="bold" />
+                Billing
+              </MagneticButton>
+            )}
+          </div>
         </div>
-      </div>
+      </SpotlightCard>
 
-      {/* Live Operational Counters */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Asymmetric Bento KPI Grid with @container queries & Spotlight tracking */}
+      <section className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+        {/* Highlight Hero Tile (Patients Directory) */}
         <Link
           to="/patients"
-          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
+          onClick={(e) => {
+            e.preventDefault();
+            navigateWithTransition(navigate, '/patients');
+          }}
+          className="block lg:col-span-4"
         >
-          <span className="text-xs text-[var(--text-muted)]">Active Patients</span>
-          <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
-            {patientsQuery.isLoading ? '—' : totalPatients ?? 0}
-          </p>
-          <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--accent)]">
-            Directory <ArrowRight className="h-3 w-3" weight="bold" />
-          </span>
+          <SpotlightCard interactive surface="obsidian" className="h-full p-5 flex flex-col justify-between">
+            <div className="flex items-start justify-between">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-zinc-400">
+                Patient Registry
+              </span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.06] text-teal-300">
+                <Users className="h-4 w-4" weight="duotone" />
+              </span>
+            </div>
+
+            <div className="my-4 bento-metric-row">
+              <div>
+                <p className="fluid-kpi font-semibold tabular-nums text-white">
+                  {patientsQuery.isLoading ? '—' : totalPatients ?? 0}
+                </p>
+                <p className="mt-1 text-xs text-zinc-400">Active registered UHID records</p>
+              </div>
+              {hasModuleAccess('opd') && (
+                <div className="mt-3 sm:mt-0 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2">
+                  <p className="font-mono text-[10px] uppercase text-zinc-400">Checked-In Waiting</p>
+                  <p className="mt-0.5 font-mono text-lg font-semibold text-teal-300 tabular-nums">
+                    {appointmentsQuery.isLoading ? '—' : checkedInCount}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-300">
+              Open Patient Directory <ArrowRight className="h-3.5 w-3.5" weight="bold" />
+            </span>
+          </SpotlightCard>
         </Link>
 
-        {hasModuleAccess('opd') && (
-          <Link
-            to="/opd"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
-          >
-            <span className="text-xs text-[var(--text-muted)]">Active OPD Visits</span>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
-              {appointmentsQuery.isLoading ? '—' : activeOpdCount}
-            </p>
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--accent)]">
-              Token Queue <ArrowRight className="h-3 w-3" weight="bold" />
-            </span>
-          </Link>
-        )}
-
-        {hasModuleAccess('lims') && (
-          <Link
-            to="/lims"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
-          >
-            <span className="text-xs text-[var(--text-muted)]">Open Lab Orders</span>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
-              {labOrdersQuery.isLoading || labOrdersQuery.isError ? '—' : pendingLabsCount}
-            </p>
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--accent)]">
-              LIMS Queue <ArrowRight className="h-3 w-3" weight="bold" />
-            </span>
-          </Link>
-        )}
-
-        {hasModuleAccess('pharmacy') && (
-          <Link
-            to="/pharmacy"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
-          >
-            <span className="text-xs text-[var(--text-muted)]">Low-Stock Alerts</span>
-            <p
-              className={`mt-1.5 font-mono text-2xl font-semibold tabular-nums ${
-                lowStockDrugs.length > 0 ? 'text-amber-700 dark:text-amber-400' : ''
-              }`}
+        {/* Secondary Asymmetric Tiles */}
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-8">
+          {hasModuleAccess('opd') && (
+            <Link
+              to="/opd"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(navigate, '/opd');
+              }}
+              className="block"
             >
-              {lowStockQuery.isLoading ? '—' : lowStockDrugs.length}
-            </p>
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--accent)]">
-              Inventory <ArrowRight className="h-3 w-3" weight="bold" />
-            </span>
-          </Link>
-        )}
+              <SpotlightCard interactive className="h-full p-4.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[var(--text-muted)]">
+                    Active OPD Visits
+                  </span>
+                  <CalendarCheck className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
+                </div>
+                <p className="mt-2.5 font-mono fluid-kpi font-semibold tabular-nums text-[var(--text-primary)]">
+                  {appointmentsQuery.isLoading ? '—' : activeOpdCount}
+                </p>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)]">
+                  Live Token Queue <ArrowRight className="h-3 w-3" weight="bold" />
+                </span>
+              </SpotlightCard>
+            </Link>
+          )}
 
-        {hasModuleAccess('finance') && (
-          <Link
-            to="/finance"
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors hover:border-[var(--border-strong)]"
-          >
-            <span className="text-xs text-[var(--text-muted)]">Open Invoices</span>
-            <p className="mt-1.5 font-mono text-2xl font-semibold tabular-nums">
-              {invoicesQuery.isLoading ? '—' : openInvoicesCount}
-            </p>
-            <span className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--accent)]">
-              Finance <ArrowRight className="h-3 w-3" weight="bold" />
-            </span>
-          </Link>
-        )}
+          {hasModuleAccess('lims') && (
+            <Link
+              to="/lims"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(navigate, '/lims');
+              }}
+              className="block"
+            >
+              <SpotlightCard interactive className="h-full p-4.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[var(--text-muted)]">
+                    Open Lab Orders
+                  </span>
+                  <Flask className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
+                </div>
+                <p className="mt-2.5 font-mono fluid-kpi font-semibold tabular-nums text-[var(--text-primary)]">
+                  {labOrdersQuery.isLoading || labOrdersQuery.isError ? '—' : pendingLabsCount}
+                </p>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)]">
+                  Diagnostics & Reporting <ArrowRight className="h-3 w-3" weight="bold" />
+                </span>
+              </SpotlightCard>
+            </Link>
+          )}
+
+          {hasModuleAccess('pharmacy') && (
+            <Link
+              to="/pharmacy"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(navigate, '/pharmacy');
+              }}
+              className="block"
+            >
+              <SpotlightCard interactive className="h-full p-4.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[var(--text-muted)]">
+                    Low-Stock Alerts
+                  </span>
+                  <Pill
+                    className={`h-4 w-4 ${
+                      lowStockDrugs.length > 0 ? 'text-amber-500' : 'text-[var(--accent)]'
+                    }`}
+                    weight="duotone"
+                  />
+                </div>
+                <p
+                  className={`mt-2.5 font-mono fluid-kpi font-semibold tabular-nums ${
+                    lowStockDrugs.length > 0
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lowStockQuery.isLoading ? '—' : lowStockDrugs.length}
+                </p>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)]">
+                  FEFO Inventory <ArrowRight className="h-3 w-3" weight="bold" />
+                </span>
+              </SpotlightCard>
+            </Link>
+          )}
+
+          {hasModuleAccess('finance') && (
+            <Link
+              to="/finance"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(navigate, '/finance');
+              }}
+              className="block"
+            >
+              <SpotlightCard interactive className="h-full p-4.5 flex flex-col justify-between">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[var(--text-muted)]">
+                    Open Invoices
+                  </span>
+                  <Receipt className="h-4 w-4 text-[var(--accent)]" weight="duotone" />
+                </div>
+                <p className="mt-2.5 font-mono fluid-kpi font-semibold tabular-nums text-[var(--text-primary)]">
+                  {invoicesQuery.isLoading ? '—' : openInvoices.length}
+                </p>
+                <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--accent)]">
+                  Revenue & Ledger <ArrowRight className="h-3 w-3" weight="bold" />
+                </span>
+              </SpotlightCard>
+            </Link>
+          )}
+        </div>
       </section>
 
-      {/* Live Operational Lists */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      {/* Live Operational Bento Feed Grid */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {hasModuleAccess('opd') && (
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-              <h3 className="text-sm font-semibold">Recent OPD Appointments</h3>
-              <Link to="/opd" className="text-xs font-medium text-[var(--accent)] hover:underline">
+          <SpotlightCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Recent OPD Appointments
+              </h3>
+              <Link
+                to="/opd"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateWithTransition(navigate, '/opd');
+                }}
+                className="text-xs font-medium text-[var(--accent)] hover:underline"
+              >
                 View Queue
               </Link>
             </div>
@@ -254,11 +382,11 @@ export function OverviewPage() {
                 {recentAppointments.slice(0, 5).map((apt) => (
                   <div
                     key={apt.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[var(--bg-hover)]/60"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-[var(--accent)]">
+                        <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--accent-soft-text)]">
                           #{apt.token_number ?? '—'}
                         </span>
                         <span className="truncate font-medium text-[var(--text-primary)]">
@@ -275,21 +403,30 @@ export function OverviewPage() {
                 ))}
               </div>
             )}
-          </section>
+          </SpotlightCard>
         )}
 
         {hasModuleAccess('lims') && (
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-              <h3 className="text-sm font-semibold">Recent Laboratory Orders</h3>
-              <Link to="/lims" className="text-xs font-medium text-[var(--accent)] hover:underline">
+          <SpotlightCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Recent Laboratory Orders
+              </h3>
+              <Link
+                to="/lims"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateWithTransition(navigate, '/lims');
+                }}
+                className="text-xs font-medium text-[var(--accent)] hover:underline"
+              >
                 Open LIMS
               </Link>
             </div>
             {labOrdersQuery.isError ? (
               <div className="p-4">
                 <ErrorBanner
-                  title="Lab orders endpoint error"
+                  title="Unable to load laboratory orders"
                   error={labOrdersQuery.error}
                   onRetry={() => labOrdersQuery.refetch()}
                 />
@@ -303,7 +440,7 @@ export function OverviewPage() {
                 {recentLabOrders.slice(0, 5).map((order) => (
                   <div
                     key={order.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[var(--bg-hover)]/60"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-medium text-[var(--text-primary)]">
@@ -324,15 +461,21 @@ export function OverviewPage() {
                 ))}
               </div>
             )}
-          </section>
+          </SpotlightCard>
         )}
 
         {hasModuleAccess('pharmacy') && (
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-              <h3 className="text-sm font-semibold">Pharmacy Reorder Watch</h3>
+          <SpotlightCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Pharmacy Reorder Watch
+              </h3>
               <Link
                 to="/pharmacy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateWithTransition(navigate, '/pharmacy');
+                }}
                 className="text-xs font-medium text-[var(--accent)] hover:underline"
               >
                 Open Pharmacy
@@ -347,10 +490,10 @@ export function OverviewPage() {
                 {lowStockDrugs.slice(0, 5).map((d) => (
                   <div
                     key={d.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[var(--bg-hover)]/60"
                   >
                     <div className="flex items-center gap-2">
-                      <Warning className="h-3.5 w-3.5 text-amber-600" weight="fill" />
+                      <Warning className="h-3.5 w-3.5 text-amber-500" weight="fill" />
                       <span className="font-medium text-[var(--text-primary)]">{d.name}</span>
                     </div>
                     <span className="font-mono text-amber-700 dark:text-amber-300 tabular-nums">
@@ -360,15 +503,21 @@ export function OverviewPage() {
                 ))}
               </div>
             )}
-          </section>
+          </SpotlightCard>
         )}
 
         {hasModuleAccess('finance') && (
-          <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3">
-              <h3 className="text-sm font-semibold">Recent Patient Invoices</h3>
+          <SpotlightCard className="overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-3.5">
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Recent Patient Invoices
+              </h3>
               <Link
                 to="/finance"
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigateWithTransition(navigate, '/finance');
+                }}
                 className="text-xs font-medium text-[var(--accent)] hover:underline"
               >
                 Open Finance
@@ -383,7 +532,7 @@ export function OverviewPage() {
                 {recentInvoices.slice(0, 5).map((inv) => (
                   <div
                     key={inv.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+                    className="flex items-center justify-between gap-3 px-4 py-3 text-xs transition-colors hover:bg-[var(--bg-hover)]/60"
                   >
                     <div>
                       <p className="font-medium text-[var(--text-primary)]">
@@ -403,7 +552,7 @@ export function OverviewPage() {
                 ))}
               </div>
             )}
-          </section>
+          </SpotlightCard>
         )}
       </div>
     </div>

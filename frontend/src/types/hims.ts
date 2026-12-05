@@ -92,9 +92,53 @@ export interface Doctor {
   specialization?: string | null;
   department_id: string;
   is_available: boolean;
+  is_active?: boolean;
   created_at: string;
   updated_at: string;
   department?: Pick<Department, 'id' | 'name' | 'code'> | null;
+}
+
+export interface RescheduleAppointmentPayload {
+  scheduled_at?: string;
+  doctor_id?: string | null;
+  department_id?: string;
+  notes?: string | null;
+}
+
+export interface StaffAccount {
+  id: string;
+  username: string;
+  email?: string | null;
+  full_name: string;
+  role: 'admin' | 'doctor' | 'nurse' | 'receptionist' | 'lab_tech' | 'pharmacist' | 'billing';
+  doctor_id?: string | null;
+  department_id?: string | null;
+  is_active: boolean;
+  last_login_at?: string | null;
+  created_at: string;
+  updated_at: string;
+  doctor?: Pick<Doctor, 'id' | 'full_name' | 'specialization'> | null;
+  department?: Pick<Department, 'id' | 'name' | 'code'> | null;
+}
+
+export interface AuthUserProfile {
+  id: string;
+  role: StaffAccount['role'] | 'patient';
+  full_name: string;
+  username?: string;
+  email?: string | null;
+  doctor_id?: string | null;
+  patient_id?: string | null;
+  uhid?: string | null;
+  phone?: string | null;
+  department_id?: string | null;
+  doctor?: Pick<Doctor, 'id' | 'full_name' | 'specialization' | 'department_id'> | null;
+  department?: Pick<Department, 'id' | 'name' | 'code'> | null;
+}
+
+export interface AuthLoginResponse {
+  token: string;
+  user: AuthUserProfile;
 }
 
 export interface Appointment {

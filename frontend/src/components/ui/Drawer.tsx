@@ -40,7 +40,7 @@ export function Drawer({
       } fixed inset-0 z-40 flex justify-end`}
     >
       <div
-        className="no-print fixed inset-0 bg-black/25 backdrop-blur-[1px] transition-opacity"
+        className="no-print fixed inset-0 bg-black/35 backdrop-blur-xs transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -49,7 +49,7 @@ export function Drawer({
         aria-modal="true"
         aria-label={title}
         className={`${
-          printable ? 'drawer-printable-panel' : ''
+          printable ? 'drawer-printable-panel' : 'sm:rounded-l-2xl shadow-2xl'
         } relative z-10 flex h-full w-full ${widthClass} flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-surface)]`}
       >
         <header className="no-print flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] px-6 py-4">

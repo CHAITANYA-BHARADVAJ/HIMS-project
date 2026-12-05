@@ -12,6 +12,8 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/DataStat
 import { Field, Select } from '@/components/ui/FormControls';
 import { Pagination } from '@/components/ui/Pagination';
 import { PatientSelect } from '@/components/ui/PatientSelect';
+import { ModuleHeader } from '@/components/layout/ModuleHeader';
+import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { ConsultationDrawer } from './ConsultationDrawer';
 
 export function ClinicalPage() {
@@ -86,33 +88,34 @@ export function ClinicalPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Clinical / EMR Workbench
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Review waiting OPD visits, write consultation notes, tag ICD-10 codes, prescribe drugs, and issue referrals.
-          </p>
-        </div>
-
-        {role === 'doctor' && (
-          <Button
-            variant={filterDoctorId === activeDoctorId ? 'primary' : 'secondary'}
-            size="sm"
-            onClick={() => {
-              setFilterDoctorId((prev) => (prev === activeDoctorId ? '' : activeDoctorId));
-              setPage(1);
-            }}
-          >
-            {filterDoctorId === activeDoctorId ? 'Showing My Consultations' : 'Filter: My Consultations'}
-          </Button>
-        )}
-      </div>
+      <ModuleHeader
+        badge="EMR & Consultations"
+        title="Clinical Workbench"
+        description="Review checked-in patients, chart SOAP notes, tag ICD-10 codes, write prescriptions, and order diagnostics."
+        icon={Stethoscope}
+        stats={[
+          { label: 'Ready Queue', value: readyAppointments.length, tone: 'accent' },
+          { label: 'Consultations', value: consultations.length },
+        ]}
+        actions={
+          role === 'doctor' && (
+            <Button
+              variant={filterDoctorId === activeDoctorId ? 'primary' : 'secondary'}
+              size="sm"
+              onClick={() => {
+                setFilterDoctorId((prev) => (prev === activeDoctorId ? '' : activeDoctorId));
+                setPage(1);
+              }}
+            >
+              {filterDoctorId === activeDoctorId ? 'Showing My Consultations' : 'Filter: My Consultations'}
+            </Button>
+          )
+        }
+      />
 
       {/* Active OPD Patients Waiting / In Progress */}
       {readyAppointments.length > 0 && (
-        <section className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+        <SpotlightCard surface="glass" className="p-4">
           <div className="mb-3 flex items-center justify-between">
             <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
               Active OPD Visits Ready for Consultation ({readyAppointments.length})
@@ -128,11 +131,11 @@ export function ClinicalPage() {
                   setActiveConsultationId(undefined);
                   setDrawerOpen(true);
                 }}
-                className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 py-2.5 text-left transition-colors hover:border-[var(--accent)] hover:bg-[var(--bg-hover)] cursor-pointer"
+                className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5 text-left transition-all hover:border-[var(--accent)] hover:bg-[var(--bg-hover)] cursor-pointer"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-bold text-[var(--accent)]">
+                    <span className="rounded-md bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-xs font-bold text-[var(--accent-soft-text)]">
                       #{apt.token_number ?? '—'}
                     </span>
                     <span className="truncate text-sm font-medium text-[var(--text-primary)]">
@@ -150,11 +153,11 @@ export function ClinicalPage() {
               </button>
             ))}
           </div>
-        </section>
+        </SpotlightCard>
       )}
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-3">
+      <SpotlightCard surface="glass" className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
         <Field label="Filter by Patient">
           <PatientSelect
             value={filterPatientId}
@@ -196,7 +199,7 @@ export function ClinicalPage() {
             <option value="referred">Referred</option>
           </Select>
         </Field>
-      </div>
+      </SpotlightCard>
 
       {/* Consultations List */}
       {consultationsQuery.isLoading ? (
@@ -213,11 +216,11 @@ export function ClinicalPage() {
           description="Select an active checked-in or in-progress OPD visit above to begin documenting a consultation."
         />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+        <SpotlightCard className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-secondary)]">
+                <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-xs font-medium text-[var(--text-secondary)]">
                   <th className="px-4 py-2.5">Patient</th>
                   <th className="px-4 py-2.5">Diagnosis / Chief Complaint</th>
                   <th className="px-4 py-2.5">ICD-10</th>
@@ -306,7 +309,7 @@ export function ClinicalPage() {
             pagination={consultationsQuery.data?.pagination}
             onPageChange={setPage}
           />
-        </div>
+        </SpotlightCard>
       )}
 
       <ConsultationDrawer
