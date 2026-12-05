@@ -1,10 +1,12 @@
 import { supabase } from '../../config/supabase';
 import { assertValidUuid, httpError, isValidCalendarDate, requireSingle } from '../../utils/helpers';
+import { AuthTokenPayload } from '../../utils/jwt';
 import {
   CreateDepartmentInput,
   CreateDoctorInput,
   UpdateDoctorInput,
   CreateAppointmentInput,
+  RescheduleAppointmentInput,
   UpdateAppointmentStatusInput,
 } from './opd.schema';
 
@@ -30,12 +32,19 @@ export const createDepartment = async (input: CreateDepartmentInput) => {
 };
 
 // --- DOCTORS ---
-export const listDoctors = async (filter?: { department_id?: string; is_available?: boolean }) => {
+export const listDoctors = async (filter?: {
+  department_id?: string;
+  is_available?: boolean;
+  includeInactive?: boolean;
+}) => {
   let query = supabase
     .from('doctors')
     .select('*, department:departments(id, name, code)')
     .order('full_name');
 
+  if (!filter?.includeInactive) {
+    query = query.eq('is_active', true);
+  }
   if (filter?.department_id) {
     assertValidUuid(filter.department_id, 'department ID');
     query = query.eq('department_id', filter.department_id);
@@ -81,13 +90,27 @@ export const updateDoctor = async (id: string, input: UpdateDoctorInput) => {
   return requireSingle(data, error, 'Doctor not found');
 };
 
+export const softDeleteDoctor = async (id: string) => {
+  assertValidUuid(id, 'doctor ID');
+  const { data, error } = await supabase
+    .from('doctors')
+    .update({ is_active: false, is_available: false })
+    .eq('id', id)
+    .select('*, department:departments(id, name, code)')
+    .single();
+  return requireSingle(data, error, 'Doctor not found');
+};
+
 // --- APPOINTMENTS ---
-export const createAppointment = async (input: CreateAppointmentInput) => {
+export const createAppointment = async (input: CreateAppointmentInput, requester?: AuthTokenPayload) => {
+  const effectivePatientId =
+    requester?.role === 'patient' ? requester.patient_id || requester.sub : input.patient_id;
+
   // Ensure patient exists and is active
   const { data: patient, error: patientError } = await supabase
     .from('patients')
     .select('id, is_active')
-    .eq('id', input.patient_id)
+    .eq('id', effectivePatientId)
     .single();
 
   const checkedPatient = requireSingle(patient, patientError, 'Patient not found');
@@ -95,10 +118,22 @@ export const createAppointment = async (input: CreateAppointmentInput) => {
     throw httpError(400, 'Cannot book appointment for an inactive patient');
   }
 
+  if (input.doctor_id) {
+    const { data: doc, error: docErr } = await supabase
+      .from('doctors')
+      .select('id, is_active')
+      .eq('id', input.doctor_id)
+      .single();
+    const checkedDoc = requireSingle(doc, docErr, 'Selected doctor not found');
+    if (checkedDoc.is_active === false) {
+      throw httpError(400, 'Selected doctor is no longer active');
+    }
+  }
+
   // DB trigger auto-assigns token_number
   const { data, error } = await supabase
     .from('appointments')
-    .insert(input)
+    .insert({ ...input, patient_id: effectivePatientId })
     .select('*, patient:patients(id, uhid, first_name, last_name, phone), doctor:doctors(id, full_name), department:departments(id, name, code)')
     .single();
   if (error) throw error;
@@ -163,7 +198,7 @@ export const listAppointments = async (params: {
   };
 };
 
-export const getAppointmentById = async (id: string) => {
+export const getAppointmentById = async (id: string, requester?: AuthTokenPayload) => {
   assertValidUuid(id, 'appointment ID');
   const { data, error } = await supabase
     .from('appointments')
@@ -171,11 +206,97 @@ export const getAppointmentById = async (id: string) => {
     .eq('id', id)
     .single();
 
+  const apt = requireSingle(data, error, 'Appointment not found');
+  if (requester?.role === 'patient' && apt.patient_id !== (requester.patient_id || requester.sub)) {
+    throw httpError(403, 'Forbidden: cannot inspect another patient appointment');
+  }
+  return apt;
+};
+
+export const rescheduleAppointment = async (
+  id: string,
+  input: RescheduleAppointmentInput,
+  requester?: AuthTokenPayload
+) => {
+  assertValidUuid(id, 'appointment ID');
+  const { data: existingRow, error: fetchErr } = await supabase
+    .from('appointments')
+    .select('id, patient_id, doctor_id, department_id, scheduled_at, status, token_number')
+    .eq('id', id)
+    .single();
+
+  const existing = requireSingle(existingRow, fetchErr, 'Appointment not found');
+
+  if (requester?.role === 'patient' && existing.patient_id !== (requester.patient_id || requester.sub)) {
+    throw httpError(403, 'Forbidden: cannot reschedule another patient appointment');
+  }
+
+  if (['completed', 'cancelled', 'no_show'].includes(existing.status)) {
+    throw httpError(400, `Cannot reschedule an appointment with status: ${existing.status}`);
+  }
+
+  if (input.doctor_id) {
+    const { data: doc, error: docErr } = await supabase
+      .from('doctors')
+      .select('id, is_active')
+      .eq('id', input.doctor_id)
+      .single();
+    const checkedDoc = requireSingle(doc, docErr, 'Selected doctor not found');
+    if (checkedDoc.is_active === false) {
+      throw httpError(400, 'Selected doctor is no longer active');
+    }
+  }
+
+  const nextScheduledIso = input.scheduled_at
+    ? new Date(input.scheduled_at).toISOString()
+    : new Date(existing.scheduled_at).toISOString();
+  const prevUtcDate = new Date(existing.scheduled_at).toISOString().slice(0, 10);
+  const nextUtcDate = nextScheduledIso.slice(0, 10);
+  const nextDeptId = input.department_id || existing.department_id;
+
+  const needsNewToken = prevUtcDate !== nextUtcDate || nextDeptId !== existing.department_id;
+
+  const updatePayload: Record<string, unknown> = {
+    ...input,
+    ...(needsNewToken ? { token_number: null } : {}),
+  };
+
+  const { data, error } = await supabase
+    .from('appointments')
+    .update(updatePayload)
+    .eq('id', id)
+    .select('*, patient:patients(id, uhid, first_name, last_name, phone), doctor:doctors(id, full_name), department:departments(id, name, code)')
+    .single();
+
   return requireSingle(data, error, 'Appointment not found');
 };
 
-export const updateAppointmentStatus = async (id: string, input: UpdateAppointmentStatusInput) => {
+export const updateAppointmentStatus = async (
+  id: string,
+  input: UpdateAppointmentStatusInput,
+  requester?: AuthTokenPayload
+) => {
   assertValidUuid(id, 'appointment ID');
+
+  if (requester?.role === 'patient') {
+    const { data: existingRow, error: fetchErr } = await supabase
+      .from('appointments')
+      .select('id, patient_id, status')
+      .eq('id', id)
+      .single();
+    const existing = requireSingle(existingRow, fetchErr, 'Appointment not found');
+
+    if (existing.patient_id !== (requester.patient_id || requester.sub)) {
+      throw httpError(403, 'Forbidden: cannot modify another patient appointment');
+    }
+    if (input.status !== 'cancelled') {
+      throw httpError(403, 'Patients can only cancel their own appointments');
+    }
+    if (existing.status !== 'scheduled') {
+      throw httpError(400, 'Only scheduled appointments can be cancelled from the patient portal');
+    }
+  }
+
   const { data, error } = await supabase
     .from('appointments')
     .update({ status: input.status })

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { ALL_STAFF_ROLES, requireAuth, requireRole } from '../../middleware/auth';
 import { validate } from '../../middleware/validate';
 import {
   createDrugSchema,
@@ -10,19 +11,21 @@ import * as pharmacyController from './pharmacy.controller';
 
 const router = Router();
 
+router.use(requireAuth);
+
 // Drugs
-router.get('/drugs', pharmacyController.listDrugs);
-router.get('/drugs/alerts/low-stock', pharmacyController.getLowStockAlerts);
-router.get('/drugs/:id', pharmacyController.getDrugById);
-router.post('/drugs', validate(createDrugSchema), pharmacyController.createDrug);
-router.patch('/drugs/:id', validate(updateDrugSchema), pharmacyController.updateDrug);
+router.get('/drugs', requireRole(ALL_STAFF_ROLES), pharmacyController.listDrugs);
+router.get('/drugs/alerts/low-stock', requireRole(ALL_STAFF_ROLES), pharmacyController.getLowStockAlerts);
+router.get('/drugs/:id', requireRole(ALL_STAFF_ROLES), pharmacyController.getDrugById);
+router.post('/drugs', requireRole(['admin', 'pharmacist']), validate(createDrugSchema), pharmacyController.createDrug);
+router.patch('/drugs/:id', requireRole(['admin', 'pharmacist']), validate(updateDrugSchema), pharmacyController.updateDrug);
 
 // Stock
-router.post('/stock', validate(addStockSchema), pharmacyController.addStock);
+router.post('/stock', requireRole(['admin', 'pharmacist']), validate(addStockSchema), pharmacyController.addStock);
 
 // Dispense
-router.post('/dispense', validate(dispenseDrugsSchema), pharmacyController.dispenseDrugs);
-router.get('/dispense', pharmacyController.listDispenseOrders);
-router.get('/dispense/:id', pharmacyController.getDispenseOrderById);
+router.post('/dispense', requireRole(['admin', 'pharmacist']), validate(dispenseDrugsSchema), pharmacyController.dispenseDrugs);
+router.get('/dispense', requireRole([...ALL_STAFF_ROLES, 'patient']), pharmacyController.listDispenseOrders);
+router.get('/dispense/:id', requireRole([...ALL_STAFF_ROLES, 'patient']), pharmacyController.getDispenseOrderById);
 
 export default router;

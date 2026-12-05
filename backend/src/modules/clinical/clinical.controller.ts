@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { asyncHandler } from '../../middleware/asyncHandler';
+import { httpError } from '../../utils/helpers';
 import * as clinicalService from './clinical.service';
 
 export const createConsultation = asyncHandler(async (req: Request, res: Response) => {
@@ -8,7 +9,10 @@ export const createConsultation = asyncHandler(async (req: Request, res: Respons
 });
 
 export const listConsultations = asyncHandler(async (req: Request, res: Response) => {
-  const patientId = req.query.patientId as string | undefined;
+  const patientId =
+    req.user?.role === 'patient'
+      ? req.user.patient_id || req.user.sub
+      : (req.query.patientId as string | undefined);
   const doctorId = req.query.doctorId as string | undefined;
   const status = req.query.status as string | undefined;
   const page = parseInt(req.query.page as string, 10) || 1;
@@ -28,12 +32,24 @@ export const listConsultations = asyncHandler(async (req: Request, res: Response
 export const getConsultationById = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
   const consultation = await clinicalService.getConsultationById(id);
+  if (
+    req.user?.role === 'patient' &&
+    consultation.patient_id !== (req.user.patient_id || req.user.sub)
+  ) {
+    throw httpError(403, 'Forbidden: cannot view another patient consultation');
+  }
   res.json({ success: true, data: consultation });
 });
 
 export const getConsultationByAppointment = asyncHandler(async (req: Request, res: Response) => {
   const appointmentId = req.params.appointmentId as string;
   const consultation = await clinicalService.getConsultationByAppointment(appointmentId);
+  if (
+    req.user?.role === 'patient' &&
+    consultation.patient_id !== (req.user.patient_id || req.user.sub)
+  ) {
+    throw httpError(403, 'Forbidden: cannot view another patient consultation');
+  }
   res.json({ success: true, data: consultation });
 });
 
