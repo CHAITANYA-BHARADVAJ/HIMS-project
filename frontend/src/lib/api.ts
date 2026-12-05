@@ -1,6 +1,28 @@
 import { ApiErrorDetail, ApiResponse } from '@/types/hims';
 import { getApiBaseUrl } from './env';
 
+const AUTH_TOKEN_KEY = 'hims_auth_token';
+
+export function getAuthToken(): string | null {
+  try {
+    return window.localStorage.getItem(AUTH_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAuthToken(token: string | null) {
+  try {
+    if (token) {
+      window.localStorage.setItem(AUTH_TOKEN_KEY, token);
+    } else {
+      window.localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -54,6 +76,10 @@ export async function requestJson<T>(
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
+  const token = getAuthToken();
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
 
   let response: Response;
   try {
@@ -62,7 +88,7 @@ export async function requestJson<T>(
     throw new ApiError({
       message:
         err instanceof Error
-          ? `Unable to reach backend server (${err.message}). Verify VITE_API_URL or network connectivity.`
+          ? `Network connection error (${err.message}). Please check your connection and try again.`
           : 'Network request failed',
       status: 0,
     });
@@ -84,6 +110,11 @@ export async function requestJson<T>(
       (typeof errObj.error === 'string' && errObj.error) ||
       (typeof errObj.message === 'string' && errObj.message) ||
       `Request failed with status ${response.status}`;
+
+    if (response.status === 401 && !path.startsWith('/api/auth/')) {
+      setAuthToken(null);
+      window.dispatchEvent(new CustomEvent('hims:unauthorized'));
+    }
 
     throw new ApiError({
       message: rawMsg,

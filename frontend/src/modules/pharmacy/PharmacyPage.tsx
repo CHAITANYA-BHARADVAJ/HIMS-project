@@ -31,6 +31,7 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/DataStat
 import { Field, Input, Select } from '@/components/ui/FormControls';
 import { Pagination } from '@/components/ui/Pagination';
 import { PatientSelect } from '@/components/ui/PatientSelect';
+import { ModuleHeader } from '@/components/layout/ModuleHeader';
 
 type PharmacyTab = 'formulary' | 'dispense' | 'history';
 
@@ -512,18 +513,21 @@ export function PharmacyPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Pharmacy & Inventory Control
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Manage formulary pricing, FIFO batch expiries, low-stock reorder alerts, and atomic dispensing.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {permissions.canManageDrugsAndStock && (
+      <ModuleHeader
+        badge="Apothecary & FEFO"
+        title="Pharmacy & Inventory Control"
+        description="Manage formulary pricing, earliest-expiry FEFO batch allocation, low-stock alerts, and dispensing."
+        icon={Pill}
+        stats={[
+          { label: 'Formulary', value: allDrugs.length },
+          {
+            label: 'Low Stock',
+            value: lowStockAlerts.length,
+            tone: lowStockAlerts.length > 0 ? 'warn' : 'accent',
+          },
+        ]}
+        actions={
+          permissions.canManageDrugsAndStock && (
             <>
               <Button variant="secondary" onClick={() => openStockDrawerFor(allDrugs[0]?.id || '')}>
                 <Package className="h-4 w-4" weight="bold" />
@@ -534,15 +538,15 @@ export function PharmacyPage() {
                 Add Drug
               </Button>
             </>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {/* Low Stock Alert Strip */}
       {lowStockAlerts.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-[#FBF3DB]/70 px-4 py-3 text-xs text-[#956400] dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-900 dark:text-amber-200">
           <div className="flex items-center gap-2">
-            <Warning className="h-4 w-4 shrink-0" weight="fill" />
+            <Warning className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" weight="fill" />
             <span>
               <strong>{lowStockAlerts.length} formulary item(s)</strong> are at or below reorder threshold:{' '}
               {lowStockAlerts
@@ -565,15 +569,15 @@ export function PharmacyPage() {
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="border-b border-[var(--border-subtle)]">
-        <div className="flex gap-1 overflow-x-auto">
+      {/* Pill Tabs */}
+      <div className="inline-flex max-w-full overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
+        <div className="flex gap-1">
           {(
             [
               { key: 'formulary', label: 'Formulary & Stock' },
               {
                 key: 'dispense',
-                label: 'Atomic Dispense Desk',
+                label: 'Dispense Desk',
                 visible: permissions.canDispensePharmacy,
               },
               { key: 'history', label: 'Dispense History' },
@@ -585,10 +589,10 @@ export function PharmacyPage() {
                 key={t.key}
                 type="button"
                 onClick={() => setTab(t.key)}
-                className={`border-b-2 px-3.5 py-2.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                className={`rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                   tab === t.key
-                    ? 'border-[var(--accent)] text-[var(--accent)]'
-                    : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {t.label}
@@ -742,10 +746,10 @@ export function PharmacyPage() {
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                  FIFO Dispense Order
+                  FEFO Dispense Order
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)]">
-                  Executes PostgreSQL <code className="font-mono">dispense_drugs</code> RPC with row-level locks and earliest-expiry FIFO deduction.
+                  Automatically allocates from the earliest non-expired batch and updates live inventory.
                 </p>
               </div>
               <Button variant="secondary" size="sm" onClick={() => addCartLine()}>
@@ -765,7 +769,7 @@ export function PharmacyPage() {
                   }}
                 />
               </Field>
-              <Field label="Pharmacist UUID (dispensed_by)" required>
+              <Field label="Pharmacist Staff Reference" required>
                 <Input
                   value={dispensedBy}
                   onChange={(e) => setDispensedBy(e.target.value)}

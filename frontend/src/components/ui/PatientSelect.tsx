@@ -115,7 +115,7 @@ export function PatientSelect({
               <div className="px-3 py-3 text-xs text-[var(--text-muted)]">Searching patients...</div>
             ) : isError ? (
               <div className="px-3 py-3 text-xs text-rose-600 dark:text-rose-400">
-                Unable to load patients from backend.
+                Unable to load matching patients.
               </div>
             ) : fetchedPatients.length === 0 ? (
               <div className="px-3 py-3 text-xs text-[var(--text-muted)]">

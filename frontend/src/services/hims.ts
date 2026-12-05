@@ -3,6 +3,8 @@ import { stripEmptyStrings } from '@/lib/format';
 import {
   Appointment,
   AppointmentStatus,
+  AuthLoginResponse,
+  AuthUserProfile,
   Consultation,
   ConsultationStatus,
   CreatePatientPayload,
@@ -28,9 +30,52 @@ import {
   QueueItem,
   Referral,
   ReferralInput,
+  RescheduleAppointmentPayload,
+  StaffAccount,
   UpdatePatientPayload,
   ChargeType,
 } from '@/types/hims';
+
+// ── Auth & Admin ─────────────────────────────────────────────────────────────
+export const authService = {
+  loginStaff: (payload: { identifier: string; password: string }) =>
+    apiPost<AuthLoginResponse>('/api/auth/login', payload),
+
+  loginPatient: (payload: { identifier: string; verification: string }) =>
+    apiPost<AuthLoginResponse>('/api/auth/patient-login', payload),
+
+  me: () => apiGet<AuthUserProfile>('/api/auth/me'),
+};
+
+export const adminService = {
+  listStaff: (params: { role?: string; includeInactive?: boolean } = {}) =>
+    apiGet<StaffAccount[]>(`/api/admin/staff${buildQuery(params)}`),
+
+  createStaff: (payload: {
+    username: string;
+    email?: string;
+    full_name: string;
+    role: StaffAccount['role'];
+    password: string;
+    doctor_id?: string | null;
+    department_id?: string | null;
+  }) => apiPost<StaffAccount>('/api/admin/staff', stripEmptyStrings(payload)),
+
+  updateStaff: (
+    id: string,
+    payload: {
+      email?: string | null;
+      full_name?: string;
+      role?: StaffAccount['role'];
+      password?: string;
+      doctor_id?: string | null;
+      department_id?: string | null;
+      is_active?: boolean;
+    }
+  ) => apiPatch<StaffAccount>(`/api/admin/staff/${id}`, payload),
+
+  deleteStaff: (id: string) => apiDelete<StaffAccount>(`/api/admin/staff/${id}`),
+};
 
 // ── Health ───────────────────────────────────────────────────────────────────
 export interface HealthResponse {
@@ -69,7 +114,7 @@ export const opdService = {
   createDepartment: (payload: { name: string; code: string; is_active?: boolean }) =>
     apiPost<Department>('/api/opd/departments', payload),
 
-  listDoctors: (params: { departmentId?: string; available?: boolean } = {}) =>
+  listDoctors: (params: { departmentId?: string; available?: boolean; includeInactive?: boolean } = {}) =>
     apiGet<Doctor[]>(`/api/opd/doctors${buildQuery(params)}`),
 
   getDoctorById: (id: string) => apiGet<Doctor>(`/api/opd/doctors/${id}`),
@@ -89,8 +134,11 @@ export const opdService = {
       specialization?: string;
       department_id?: string;
       is_available?: boolean;
+      is_active?: boolean;
     }
   ) => apiPatch<Doctor>(`/api/opd/doctors/${id}`, stripEmptyStrings(payload)),
+
+  deleteDoctor: (id: string) => apiDelete<Doctor>(`/api/opd/doctors/${id}`),
 
   listAppointments: (
     params: {
@@ -114,6 +162,9 @@ export const opdService = {
     status?: AppointmentStatus;
     notes?: string;
   }) => apiPost<Appointment>('/api/opd/appointments', stripEmptyStrings(payload)),
+
+  rescheduleAppointment: (id: string, payload: RescheduleAppointmentPayload) =>
+    apiPatch<Appointment>(`/api/opd/appointments/${id}`, payload),
 
   updateAppointmentStatus: (id: string, status: AppointmentStatus) =>
     apiPatch<Appointment>(`/api/opd/appointments/${id}/status`, { status }),

@@ -327,17 +327,50 @@ export function ConsultationDrawer({
   const toggleDispensedMutation = useMutation({
     mutationFn: ({ itemId, dispensed }: { itemId: string; dispensed: boolean }) =>
       clinicalService.updatePrescriptionDispensed(itemId, dispensed),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['clinical-detail'] });
-      queryClient.invalidateQueries({ queryKey: ['clinical-by-appointment'] });
-      queryClient.invalidateQueries({ queryKey: ['clinical-consultations'] });
+    onMutate: async ({ itemId, dispensed }) => {
+      await queryClient.cancelQueries({ queryKey: ['clinical-detail'] });
+      await queryClient.cancelQueries({ queryKey: ['clinical-by-appointment'] });
+
+      const prevDetail = queryClient.getQueriesData<Consultation>({
+        queryKey: ['clinical-detail'],
+      });
+      const prevByApt = queryClient.getQueriesData<Consultation | null>({
+        queryKey: ['clinical-by-appointment'],
+      });
+
+      const patchConsultation = <T extends Consultation | null | undefined>(c: T): T =>
+        (c
+          ? {
+              ...c,
+              prescriptions: (c.prescriptions || []).map((rx) =>
+                rx.id === itemId ? { ...rx, dispensed } : rx
+              ),
+            }
+          : c) as T;
+
+      queryClient.setQueriesData<Consultation>({ queryKey: ['clinical-detail'] }, (old) =>
+        patchConsultation(old)
+      );
+      queryClient.setQueriesData<Consultation | null>(
+        { queryKey: ['clinical-by-appointment'] },
+        (old) => patchConsultation(old)
+      );
+
+      return { prevDetail, prevByApt };
     },
-    onError: (err) => {
+    onError: (err, _vars, ctx) => {
+      ctx?.prevDetail?.forEach(([key, data]) => queryClient.setQueryData(key, data));
+      ctx?.prevByApt?.forEach(([key, data]) => queryClient.setQueryData(key, data));
       pushToast({
         type: 'error',
         title: 'Could not update prescription status',
         description: err instanceof Error ? err.message : 'Request failed',
       });
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['clinical-detail'] });
+      queryClient.invalidateQueries({ queryKey: ['clinical-by-appointment'] });
+      queryClient.invalidateQueries({ queryKey: ['clinical-consultations'] });
     },
   });
 

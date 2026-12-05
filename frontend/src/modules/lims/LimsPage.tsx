@@ -14,6 +14,8 @@ import { EmptyState, ErrorBanner, TableSkeleton } from '@/components/ui/DataStat
 import { Field, Input, Select } from '@/components/ui/FormControls';
 import { Pagination } from '@/components/ui/Pagination';
 import { PatientSelect } from '@/components/ui/PatientSelect';
+import { ModuleHeader } from '@/components/layout/ModuleHeader';
+import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { LabOrderDetailDrawer } from './LabOrderDetailDrawer';
 
 type LimsTab = 'orders' | 'catalog';
@@ -210,44 +212,45 @@ export function LimsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-lg font-semibold tracking-tight text-[var(--text-primary)]">
-            Laboratory Information System (LIMS)
-          </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Track lab orders, specimen workflow, enter test results, and manage PDF reports.
-          </p>
-        </div>
+      <ModuleHeader
+        badge="Diagnostics & LIMS"
+        title="Laboratory Information System"
+        description="Manage diagnostic orders, specimen processing stages, clinical reference results, and PDF lab reports."
+        icon={Flask}
+        stats={[
+          { label: 'Active Orders', value: orders.length, tone: 'accent' },
+          { label: 'Catalog Tests', value: tests.length },
+        ]}
+        actions={
+          <>
+            {permissions.canManageLabCatalog && tab === 'catalog' && (
+              <Button variant="secondary" onClick={() => setNewTestOpen(true)}>
+                <Plus className="h-4 w-4" weight="bold" />
+                Add Catalog Test
+              </Button>
+            )}
+            {permissions.canOrderLab && (
+              <Button
+                onClick={() => {
+                  setOrderPatientId('');
+                  setOrderPatient(null);
+                  setOrderConsultationId('');
+                  setOrderDoctorId(activeDoctorId);
+                  setOrderPriority('routine');
+                  setSelectedTestIds([]);
+                  setNewOrderOpen(true);
+                }}
+              >
+                <Plus className="h-4 w-4" weight="bold" />
+                New Lab Order
+              </Button>
+            )}
+          </>
+        }
+      />
 
-        <div className="flex items-center gap-2">
-          {permissions.canManageLabCatalog && tab === 'catalog' && (
-            <Button variant="secondary" onClick={() => setNewTestOpen(true)}>
-              <Plus className="h-4 w-4" weight="bold" />
-              Add Catalog Test
-            </Button>
-          )}
-          {permissions.canOrderLab && (
-            <Button
-              onClick={() => {
-                setOrderPatientId('');
-                setOrderPatient(null);
-                setOrderConsultationId('');
-                setOrderDoctorId(activeDoctorId);
-                setOrderPriority('routine');
-                setSelectedTestIds([]);
-                setNewOrderOpen(true);
-              }}
-            >
-              <Plus className="h-4 w-4" weight="bold" />
-              New Lab Order
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="border-b border-[var(--border-subtle)]">
+      {/* Pill Tabs */}
+      <div className="inline-flex max-w-full overflow-x-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5">
         <div className="flex gap-1">
           {(
             [
@@ -259,10 +262,10 @@ export function LimsPage() {
               key={t.key}
               type="button"
               onClick={() => setTab(t.key)}
-              className={`border-b-2 px-3.5 py-2.5 text-xs font-medium cursor-pointer ${
+              className={`rounded-xl px-3.5 py-2 text-xs font-medium whitespace-nowrap transition-all cursor-pointer ${
                 tab === t.key
-                  ? 'border-[var(--accent)] text-[var(--accent)]'
-                  : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  ? 'bg-[var(--accent)] text-[var(--accent-fg)] shadow-xs'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
               }`}
             >
               {t.label}
@@ -274,7 +277,7 @@ export function LimsPage() {
       {/* TAB 1: ORDERS */}
       {tab === 'orders' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-3">
+          <SpotlightCard surface="glass" className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-3">
             <Field label="Patient">
               <PatientSelect
                 value={filterPatientId}
@@ -316,7 +319,7 @@ export function LimsPage() {
                 <option value="routine">Routine</option>
               </Select>
             </Field>
-          </div>
+          </SpotlightCard>
 
           {ordersQuery.isLoading ? (
             <TableSkeleton rows={5} cols={6} />
@@ -329,11 +332,11 @@ export function LimsPage() {
               description="Create a lab order from a consultation or directly for walk-in diagnostics."
             />
           ) : (
-            <div className="overflow-hidden rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+            <SpotlightCard className="overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-xs font-medium text-[var(--text-secondary)]">
+                    <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/75 text-xs font-medium text-[var(--text-secondary)]">
                       <th className="px-4 py-2.5">Patient</th>
                       <th className="px-4 py-2.5">Tests</th>
                       <th className="px-4 py-2.5">Priority</th>
@@ -405,7 +408,7 @@ export function LimsPage() {
                 </table>
               </div>
               <Pagination pagination={ordersQuery.data?.pagination} onPageChange={setPage} />
-            </div>
+            </SpotlightCard>
           )}
         </div>
       )}
