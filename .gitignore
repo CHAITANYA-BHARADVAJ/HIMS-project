@@ -26,6 +26,3 @@ Thumbs.db
 # Caddy runtime volumes
 caddy_data/
 caddy_config/
-
-# Unpacked EC2 bundle directory (tar.gz archive is kept tracked)
-deploy/ec2/out/hims-billing-ec2-setup/
