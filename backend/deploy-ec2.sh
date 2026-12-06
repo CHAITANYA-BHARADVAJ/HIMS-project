@@ -86,11 +86,24 @@ fi
 rm -f ~/.docker/cli-plugins/docker-buildx 2>/dev/null || true
 sudo rm -f /usr/local/lib/docker/cli-plugins/docker-buildx 2>/dev/null || true
 
-# 5. Build backend image with standard Docker build (fast and reliable)
+# 5. Ensure host webroot directory exists for Caddy frontend mount
+WEBROOT_DIR="/srv/billing-client"
+if [ ! -d "$WEBROOT_DIR" ]; then
+    if [ "$(id -u)" -eq 0 ]; then
+        mkdir -p "$WEBROOT_DIR"
+        chmod 755 "$WEBROOT_DIR"
+    else
+        sudo mkdir -p "$WEBROOT_DIR"
+        sudo chmod 755 "$WEBROOT_DIR"
+    fi
+    echo "📁 Prepared static webroot directory: $WEBROOT_DIR"
+fi
+
+# 6. Build backend image with standard Docker build (fast and reliable)
 echo "🚀 Building backend image..."
 docker build -t hims-backend:latest .
 
-# 6. Start containers with Docker Compose
+# 7. Start containers with Docker Compose
 echo "🚀 Starting containers (hims-backend + Caddy SSL)..."
 docker compose down || true
 docker compose up -d

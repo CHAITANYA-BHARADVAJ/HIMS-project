@@ -24,27 +24,57 @@ export function isStaffRole(role: AuthRole): boolean {
   return role !== 'patient';
 }
 
-/**
- * Verifies Authorization: Bearer <jwt> and attaches req.user.
- */
-export function requireAuth(req: Request, _res: Response, next: NextFunction) {
+function parseBearerToken(req: Request): AuthTokenPayload | null {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    next(httpError(401, 'Authentication required: missing Bearer token'));
-    return;
+  if (!authHeader) {
+    return null;
+  }
+  if (!authHeader.startsWith('Bearer ')) {
+    throw httpError(401, 'Authentication required: invalid Authorization scheme');
   }
 
   const token = authHeader.slice('Bearer '.length).trim();
   if (!token) {
-    next(httpError(401, 'Authentication required: empty Bearer token'));
-    return;
+    throw httpError(401, 'Authentication required: empty Bearer token');
   }
 
   try {
-    req.user = verifyAuthToken(token);
+    return verifyAuthToken(token);
+  } catch (err) {
+    throw httpError(401, err instanceof Error ? err.message : 'Invalid or expired token');
+  }
+}
+
+/**
+ * Verifies Authorization: Bearer <jwt> and attaches req.user.
+ */
+export function requireAuth(req: Request, _res: Response, next: NextFunction) {
+  try {
+    const user = parseBearerToken(req);
+    if (!user) {
+      next(httpError(401, 'Authentication required: missing Bearer token'));
+      return;
+    }
+    req.user = user;
     next();
   } catch (err) {
-    next(httpError(401, err instanceof Error ? err.message : 'Invalid or expired token'));
+    next(err);
+  }
+}
+
+/**
+ * Attaches req.user when a valid Bearer JWT is present; rejects malformed/invalid
+ * Bearer headers with 401, and leaves req.user undefined when no Authorization header is sent.
+ */
+export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
+  try {
+    const user = parseBearerToken(req);
+    if (user) {
+      req.user = user;
+    }
+    next();
+  } catch (err) {
+    next(err);
   }
 }
 
