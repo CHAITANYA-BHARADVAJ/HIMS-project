@@ -7,12 +7,27 @@
 # Automatic HTTPS for your EC2 public IP using nip.io or sslip.io (e.g. 13.233.50.12.nip.io)
 # Falls back to localhost if $DOMAIN is not set in .env
 {$DOMAIN:localhost} {
-    reverse_proxy hims-backend:3000
+    encode zstd gzip
 
-    encode gzip zstd
+    @backend path /api /api/* /health
+    handle @backend {
+        reverse_proxy hims-backend:3000
+    }
 
-    header {
-        X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
+    handle /assets/* {
+        root * /srv/billing-client
+        header Cache-Control "public, max-age=31536000, immutable"
+        header X-Content-Type-Options "nosniff"
+        file_server
+    }
+
+    handle {
+        root * /srv/billing-client
+        header Cache-Control "no-cache, no-store, must-revalidate"
+        header X-Content-Type-Options "nosniff"
+        header X-Frame-Options "SAMEORIGIN"
+        header Referrer-Policy "strict-origin-when-cross-origin"
+        try_files {path} /index.html
+        file_server
     }
 }

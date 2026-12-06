@@ -113,3 +113,28 @@ export function verifyAuthToken(token: string): AuthTokenPayload {
 
   return payload;
 }
+
+/**
+ * Derive a deterministic, unforgeable HMAC portal token for an invoice payment link
+ * without requiring any database schema column.
+ */
+export function signInvoicePortalToken(invoiceId: string, patientId: string): string {
+  const payload = `hims-invoice-portal-v1:${invoiceId}:${patientId}`;
+  return base64UrlEncode(createHmac('sha256', getJwtSecret()).update(payload).digest());
+}
+
+/**
+ * Constant-time verification of an invoice X-Portal-Token header.
+ */
+export function verifyInvoicePortalToken(
+  invoiceId: string,
+  patientId: string,
+  token: string
+): boolean {
+  const trimmed = token.trim();
+  if (!trimmed) return false;
+  const expected = signInvoicePortalToken(invoiceId, patientId);
+  const actualBuf = Buffer.from(trimmed, 'utf8');
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
+}

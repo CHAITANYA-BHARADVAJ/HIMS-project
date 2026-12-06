@@ -52,6 +52,32 @@ export const addLineItemsSchema = z.object({
   items: z.array(lineItemInputSchema).min(1, 'At least one item required'),
 });
 
+export const razorpayOrderSchema = z.object({
+  amount: z.coerce.number().min(0.01, 'Order amount must be at least 0.01'),
+});
+
+export const razorpayVerifySchema = z
+  .object({
+    razorpayOrderId: z.string().min(1).optional(),
+    razorpayPaymentId: z.string().min(1).optional(),
+    razorpaySignature: z.string().min(1).optional(),
+    razorpay_order_id: z.string().min(1).optional(),
+    razorpay_payment_id: z.string().min(1).optional(),
+    razorpay_signature: z.string().min(1).optional(),
+    collected_by: z.string().uuid('Invalid collector UUID').optional(),
+  })
+  .transform((val) => ({
+    orderId: (val.razorpayOrderId || val.razorpay_order_id || '').trim(),
+    paymentId: (val.razorpayPaymentId || val.razorpay_payment_id || '').trim(),
+    signature: (val.razorpaySignature || val.razorpay_signature || '').trim(),
+    collected_by: val.collected_by,
+  }))
+  .refine((val) => Boolean(val.orderId && val.paymentId && val.signature), {
+    message: 'razorpayOrderId, razorpayPaymentId, and razorpaySignature are required',
+  });
+
 export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type LineItemInput = z.infer<typeof lineItemInputSchema>;
 export type PaymentInput = z.infer<typeof paymentInputSchema>;
+export type RazorpayOrderInput = z.infer<typeof razorpayOrderSchema>;
+export type RazorpayVerifyInput = z.infer<typeof razorpayVerifySchema>;
