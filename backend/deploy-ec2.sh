@@ -86,17 +86,38 @@ fi
 rm -f ~/.docker/cli-plugins/docker-buildx 2>/dev/null || true
 sudo rm -f /usr/local/lib/docker/cli-plugins/docker-buildx 2>/dev/null || true
 
-# 5. Ensure host webroot directory exists for Caddy frontend mount
+# 5. Prepare host webroot & deploy packaged frontend bundle if present
 WEBROOT_DIR="/srv/billing-client"
-if [ ! -d "$WEBROOT_DIR" ]; then
+TAR_BUNDLE="../deploy/ec2/out/hims-billing-ec2-setup.tar.gz"
+UNPACKED_DIST="../deploy/ec2/out/hims-billing-ec2-setup/dist"
+run_priv() {
     if [ "$(id -u)" -eq 0 ]; then
-        mkdir -p "$WEBROOT_DIR"
-        chmod 755 "$WEBROOT_DIR"
+        "$@"
     else
-        sudo mkdir -p "$WEBROOT_DIR"
-        sudo chmod 755 "$WEBROOT_DIR"
+        sudo "$@"
     fi
-    echo "📁 Prepared static webroot directory: $WEBROOT_DIR"
+}
+
+run_priv mkdir -p "$WEBROOT_DIR"
+run_priv chmod 755 "$WEBROOT_DIR"
+
+if [ -d "$UNPACKED_DIST" ] && [ -f "$UNPACKED_DIST/index.html" ]; then
+    echo "🌐 Installing static frontend bundle from $UNPACKED_DIST -> $WEBROOT_DIR..."
+    run_priv find "$WEBROOT_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+    run_priv cp -R "${UNPACKED_DIST}/." "$WEBROOT_DIR/"
+    run_priv chmod -R a+rX "$WEBROOT_DIR"
+elif [ -f "$TAR_BUNDLE" ]; then
+    echo "🌐 Extracting static frontend bundle from $TAR_BUNDLE -> $WEBROOT_DIR..."
+    TMP_EXTRACT=$(mktemp -d)
+    tar -xzf "$TAR_BUNDLE" -C "$TMP_EXTRACT"
+    if [ -f "$TMP_EXTRACT/hims-billing-ec2-setup/dist/index.html" ]; then
+        run_priv find "$WEBROOT_DIR" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+        run_priv cp -R "$TMP_EXTRACT/hims-billing-ec2-setup/dist/." "$WEBROOT_DIR/"
+        run_priv chmod -R a+rX "$WEBROOT_DIR"
+    fi
+    rm -rf "$TMP_EXTRACT"
+else
+    echo "📁 Prepared static webroot directory: $WEBROOT_DIR (no packaged frontend bundle found)"
 fi
 
 # 6. Build backend image with standard Docker build (fast and reliable)
@@ -119,6 +140,9 @@ if [ -n "$EC2_IP" ]; then
     echo "  • Direct HTTP:      http://${EC2_IP}:3000/health"
     echo "  • Standard HTTP:    http://${EC2_IP}/health"
     echo "  • Automatic HTTPS:  https://${EC2_IP}.nip.io/health"
+    if [ -f "$WEBROOT_DIR/index.html" ]; then
+        echo "  • Frontend Web App: https://${EC2_IP}.nip.io/"
+    fi
 else
     echo "  • Localhost:        http://localhost:3000/health"
 fi
