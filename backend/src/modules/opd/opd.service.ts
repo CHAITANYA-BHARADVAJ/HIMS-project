@@ -79,26 +79,122 @@ export const createDoctor = async (input: CreateDoctorInput) => {
   return data;
 };
 
-export const updateDoctor = async (id: string, input: UpdateDoctorInput) => {
-  assertValidUuid(id, 'doctor ID');
-  const { data, error } = await supabase
-    .from('doctors')
-    .update(input)
-    .eq('id', id)
-    .select('*, department:departments(id, name, code)')
-    .single();
-  return requireSingle(data, error, 'Doctor not found');
-};
+async function countDoctorReferences(
+  table: string,
+  column: string,
+  doctorId: string
+): Promise<number> {
+  const { count, error } = await supabase
+    .from(table)
+    .select('id', { count: 'exact', head: true })
+    .eq(column, doctorId);
 
-export const softDeleteDoctor = async (id: string) => {
-  assertValidUuid(id, 'doctor ID');
+  if (error) throw error;
+  return count ?? 0;
+}
+
+async function getDoctorReferenceTotal(doctorId: string): Promise<number> {
+  const counts = await Promise.all([
+    countDoctorReferences('appointments', 'doctor_id', doctorId),
+    countDoctorReferences('consultations', 'doctor_id', doctorId),
+    countDoctorReferences('referrals', 'referred_to_doctor', doctorId),
+    countDoctorReferences('lab_orders', 'ordered_by', doctorId),
+  ]);
+  return counts.reduce((sum, n) => sum + n, 0);
+}
+
+async function deactivateDoctorSideEffects(doctorId: string): Promise<{
+  unassignedAppointments: number;
+  deactivatedStaffCount: number;
+}> {
+  const { data: unassignedRows, error: unassignErr } = await supabase
+    .from('appointments')
+    .update({ doctor_id: null })
+    .eq('doctor_id', doctorId)
+    .in('status', ['scheduled', 'checked_in'])
+    .select('id');
+  if (unassignErr) throw unassignErr;
+
+  const { data: staffRows, error: staffErr } = await supabase
+    .from('staff_users')
+    .update({ is_active: false })
+    .eq('doctor_id', doctorId)
+    .eq('is_active', true)
+    .select('id');
+  if (staffErr) throw staffErr;
+
+  return {
+    unassignedAppointments: unassignedRows?.length ?? 0,
+    deactivatedStaffCount: staffRows?.length ?? 0,
+  };
+}
+
+async function archiveDoctor(id: string) {
+  const sideEffects = await deactivateDoctorSideEffects(id);
   const { data, error } = await supabase
     .from('doctors')
     .update({ is_active: false, is_available: false })
     .eq('id', id)
     .select('*, department:departments(id, name, code)')
     .single();
+
+  return {
+    doctor: requireSingle(data, error, 'Doctor not found'),
+    ...sideEffects,
+  };
+}
+
+export const updateDoctor = async (id: string, input: UpdateDoctorInput) => {
+  assertValidUuid(id, 'doctor ID');
+  const payload: UpdateDoctorInput =
+    input.is_active === false ? { ...input, is_available: false } : input;
+
+  if (payload.is_active === false) {
+    await deactivateDoctorSideEffects(id);
+  }
+
+  const { data, error } = await supabase
+    .from('doctors')
+    .update(payload)
+    .eq('id', id)
+    .select('*, department:departments(id, name, code)')
+    .single();
   return requireSingle(data, error, 'Doctor not found');
+};
+
+export const deleteDoctor = async (id: string) => {
+  const existing = await getDoctorById(id);
+  const totalRefs = await getDoctorReferenceTotal(id);
+
+  if (totalRefs === 0) {
+    const { data: unlinkedStaff, error: staffErr } = await supabase
+      .from('staff_users')
+      .update({ doctor_id: null, is_active: false })
+      .eq('doctor_id', id)
+      .select('id');
+    if (staffErr) throw staffErr;
+
+    const { error: delErr } = await supabase.from('doctors').delete().eq('id', id);
+    if (!delErr) {
+      return {
+        doctor: existing,
+        deletionMode: 'hard' as const,
+        unassignedAppointments: 0,
+        deactivatedStaffCount: unlinkedStaff?.length ?? 0,
+      };
+    }
+
+    // Concurrent reference added right before DELETE: gracefully preserve records via soft archive
+    if (delErr.code !== '23503') {
+      throw delErr;
+    }
+  }
+
+  const archived = await archiveDoctor(id);
+  return {
+    ...archived,
+    deletionMode: 'soft' as const,
+  };
 };
 
 // --- APPOINTMENTS ---

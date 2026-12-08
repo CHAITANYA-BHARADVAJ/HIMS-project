@@ -87,6 +87,7 @@ export function OpdPage() {
   });
   const [deptDrawerOpen, setDeptDrawerOpen] = useState(false);
   const [deptForm, setDeptForm] = useState({ name: '', code: '' });
+  const [includeInactiveDoctors, setIncludeInactiveDoctors] = useState(false);
   const [deletingDoctor, setDeletingDoctor] = useState<Doctor | null>(null);
   const [rescheduleTarget, setRescheduleTarget] = useState<Appointment | null>(null);
   const [rescheduleAt, setRescheduleAt] = useState('');
@@ -107,9 +108,15 @@ export function OpdPage() {
     queryFn: async () => (await opdService.listDepartments()).data || [],
   });
 
+  const showInactiveDoctors = includeInactiveDoctors && permissions.canManageOpdSetup;
   const doctorsQuery = useQuery({
-    queryKey: ['opd-doctors', 'all'],
-    queryFn: async () => (await opdService.listDoctors()).data || [],
+    queryKey: ['opd-doctors', { includeInactive: showInactiveDoctors }],
+    queryFn: async () =>
+      (
+        await opdService.listDoctors({
+          includeInactive: showInactiveDoctors ? true : undefined,
+        })
+      ).data || [],
   });
 
   const departments = deptsQuery.data || [];
@@ -307,13 +314,45 @@ export function OpdPage() {
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ['opd-doctors'] });
       queryClient.invalidateQueries({ queryKey: ['doctors-list-shell'] });
-      pushToast({ type: 'info', title: `Removed ${res.data.full_name} from active roster` });
+      queryClient.invalidateQueries({ queryKey: ['admin-staff'] });
+      queryClient.invalidateQueries({ queryKey: ['opd-appointments'] });
+      queryClient.invalidateQueries({ queryKey: ['opd-queue'] });
+      const mode = res.meta?.deletion_mode;
+      pushToast({
+        type: 'info',
+        title:
+          mode === 'hard'
+            ? `Permanently deleted ${res.data.full_name}`
+            : `Archived ${res.data.full_name}`,
+        description: res.message,
+      });
       setDeletingDoctor(null);
     },
     onError: (err) => {
       pushToast({
         type: 'error',
         title: 'Could not remove doctor',
+        description: err instanceof Error ? err.message : 'Request failed',
+      });
+    },
+  });
+
+  const restoreDoctorMutation = useMutation({
+    mutationFn: (id: string) => opdService.updateDoctor(id, { is_active: true }),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['opd-doctors'] });
+      queryClient.invalidateQueries({ queryKey: ['doctors-list-shell'] });
+      pushToast({
+        type: 'success',
+        title: `Restored ${res.data.full_name} to active roster`,
+        description:
+          'If they also have a staff login, reactivate it in Admin → Staff Accounts.',
+      });
+    },
+    onError: (err) => {
+      pushToast({
+        type: 'error',
+        title: 'Could not restore doctor',
         description: err instanceof Error ? err.message : 'Request failed',
       });
     },
@@ -855,7 +894,16 @@ export function OpdPage() {
       {tab === 'doctors' && (
         <div className="space-y-4">
           {permissions.canManageOpdSetup && (
-            <div className="flex justify-end">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-xs text-[var(--text-secondary)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeInactiveDoctors}
+                  onChange={(e) => setIncludeInactiveDoctors(e.target.checked)}
+                  className="accent-[var(--accent)]"
+                />
+                Include archived doctors
+              </label>
               <Button size="sm" onClick={() => setDocDrawerOpen(true)}>
                 <UserPlus className="h-3.5 w-3.5" weight="bold" />
                 Add Doctor
@@ -904,35 +952,50 @@ export function OpdPage() {
                         </Badge>
                       </td>
                       <td className="px-4 py-3">
-                        <Badge tone={doc.is_available ? 'green' : 'amber'}>
-                          {doc.is_available ? 'Available' : 'Unavailable'}
-                        </Badge>
+                        {doc.is_active === false ? (
+                          <Badge tone="red">Archived</Badge>
+                        ) : (
+                          <Badge tone={doc.is_available ? 'green' : 'amber'}>
+                            {doc.is_available ? 'Available' : 'Unavailable'}
+                          </Badge>
+                        )}
                       </td>
                       {permissions.canManageOpdSetup && (
                         <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
+                          {doc.is_active === false ? (
                             <Button
                               variant="secondary"
                               size="sm"
-                              onClick={() =>
-                                toggleDoctorAvailMutation.mutate({
-                                  id: doc.id,
-                                  is_available: !doc.is_available,
-                                })
-                              }
+                              loading={restoreDoctorMutation.isPending}
+                              onClick={() => restoreDoctorMutation.mutate(doc.id)}
                             >
-                              {doc.is_available ? 'Mark Unavailable' : 'Mark Available'}
+                              Restore
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => setDeletingDoctor(doc)}
-                              className="text-rose-600 dark:text-rose-400"
-                              title="Remove doctor from active roster"
-                            >
-                              <Trash className="h-3.5 w-3.5" />
-                            </Button>
-                          </div>
+                          ) : (
+                            <div className="inline-flex items-center gap-1.5">
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() =>
+                                  toggleDoctorAvailMutation.mutate({
+                                    id: doc.id,
+                                    is_available: !doc.is_available,
+                                  })
+                                }
+                              >
+                                {doc.is_available ? 'Mark Unavailable' : 'Mark Available'}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDeletingDoctor(doc)}
+                                className="text-rose-600 dark:text-rose-400"
+                                title="Remove or archive doctor"
+                              >
+                                <Trash className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          )}
                         </td>
                       )}
                     </tr>
@@ -1157,8 +1220,9 @@ export function OpdPage() {
               {doctors
                 .filter(
                   (d) =>
-                    !rescheduleTarget?.department_id ||
-                    d.department_id === rescheduleTarget.department_id
+                    d.is_active !== false &&
+                    (!rescheduleTarget?.department_id ||
+                      d.department_id === rescheduleTarget.department_id)
                 )
                 .map((d) => (
                   <option key={d.id} value={d.id}>
@@ -1176,10 +1240,10 @@ export function OpdPage() {
         onConfirm={() => deletingDoctor && deleteDoctorMutation.mutate(deletingDoctor.id)}
         loading={deleteDoctorMutation.isPending}
         danger
-        title="Remove doctor from active roster?"
+        title="Remove or archive doctor?"
         description={
           deletingDoctor
-            ? `${deletingDoctor.full_name} will be hidden from new bookings while preserving historical clinical and lab records.`
+            ? `${deletingDoctor.full_name} will be permanently deleted if no appointments, consultations, referrals, or lab orders exist. Otherwise, they will be archived (preserving historical records), their linked staff login will be deactivated, and open scheduled appointments will be unassigned.`
             : ''
         }
         confirmLabel="Remove Doctor"

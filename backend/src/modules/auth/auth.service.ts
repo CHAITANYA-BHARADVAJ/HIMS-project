@@ -1,19 +1,9 @@
 import { supabase } from '../../config/supabase';
-import { httpError } from '../../utils/helpers';
+import { httpError, isValidCalendarDate } from '../../utils/helpers';
 import { AuthTokenPayload, signAuthToken, StaffRole } from '../../utils/jwt';
 import { verifyPassword } from '../../utils/password';
+import { digitsOnly, findPatientsByPhone, phoneMatches } from '../../utils/phone';
 import { PatientLoginInput, StaffLoginInput } from './auth.schema';
-
-function digitsOnly(value: string): string {
-  return value.replace(/\D/g, '');
-}
-
-function phoneMatches(registered: string, candidate: string): boolean {
-  const reg = digitsOnly(registered);
-  const cand = digitsOnly(candidate);
-  if (cand.length < 10 || reg.length < 10) return false;
-  return reg === cand || reg.endsWith(cand) || cand.endsWith(reg);
-}
 
 export const loginStaff = async (input: StaffLoginInput) => {
   const raw = input.identifier.trim();
@@ -96,33 +86,76 @@ export const loginPatient = async (input: PatientLoginInput) => {
       .eq('uhid', idRaw.toUpperCase())
       .maybeSingle();
     if (error) throw error;
+
+    if (!data) {
+      throw httpError(401, 'Invalid UHID/phone or verification details');
+    }
+    if (!data.is_active) {
+      throw httpError(403, 'Patient profile is inactive. Please contact Reception.');
+    }
+
+    const dobMatched = data.date_of_birth === verRaw;
+    if (!dobMatched) {
+      const phoneMatched = phoneMatches(data.phone || '', verRaw);
+      if (!phoneMatched) {
+        throw httpError(401, 'Invalid UHID/phone or verification details');
+      }
+
+      const activePhoneOwners = await findPatientsByPhone(data.phone || '', {
+        activeOnly: true,
+        columns: 'id, phone',
+      });
+      if (activePhoneOwners.length > 1) {
+        throw httpError(
+          401,
+          'This phone number is shared by multiple family members. Please verify using your Date of Birth (YYYY-MM-DD).'
+        );
+      }
+    }
+
     patient = data;
   } else {
-    // Match exact phone or normalized trailing 10 digits
     const digits = digitsOnly(idRaw);
-    const { data, error } = await supabase
-      .from('patients')
-      .select('*')
-      .or(digits.length >= 10 ? `phone.eq.${idRaw},phone.ilike.%${digits.slice(-10)}` : `uhid.eq.${idRaw.toUpperCase()}`)
-      .limit(1)
-      .maybeSingle();
-    if (error) throw error;
-    patient = data;
-  }
+    if (digits.length < 10) {
+      throw httpError(401, 'Invalid UHID/phone or verification details');
+    }
 
-  if (!patient) {
-    throw httpError(401, 'Invalid UHID/phone or verification details');
-  }
+    const matches = await findPatientsByPhone(idRaw);
+    if (matches.length === 0) {
+      throw httpError(401, 'Invalid UHID/phone or verification details');
+    }
 
-  if (!patient.is_active) {
-    throw httpError(403, 'Patient profile is inactive. Please contact Reception.');
-  }
+    const activeMatches = matches.filter((p) => p.is_active);
+    if (!isValidCalendarDate(verRaw)) {
+      if (activeMatches.length > 1) {
+        throw httpError(
+          401,
+          'Multiple family members share this phone number. Please enter your Date of Birth (YYYY-MM-DD) or sign in with your UHID.'
+        );
+      }
+      throw httpError(
+        401,
+        'Please enter your Date of Birth (YYYY-MM-DD) to verify a phone login, or sign in with your UHID.'
+      );
+    }
 
-  const dobMatched = patient.date_of_birth === verRaw;
-  const phoneMatched = phoneMatches(patient.phone || '', verRaw);
+    const activeDobMatches = activeMatches.filter((p) => p.date_of_birth === verRaw);
+    if (activeDobMatches.length === 0) {
+      const inactiveDobMatch = matches.some((p) => !p.is_active && p.date_of_birth === verRaw);
+      if (inactiveDobMatch) {
+        throw httpError(403, 'Patient profile is inactive. Please contact Reception.');
+      }
+      throw httpError(401, 'Invalid UHID/phone or verification details');
+    }
 
-  if (!dobMatched && !phoneMatched) {
-    throw httpError(401, 'Invalid UHID/phone or verification details');
+    if (activeDobMatches.length > 1) {
+      throw httpError(
+        409,
+        'Multiple family members match this phone number and date of birth. Please sign in using your unique UHID.'
+      );
+    }
+
+    patient = activeDobMatches[0];
   }
 
   const fullName = `${patient.first_name} ${patient.last_name}`.trim();
@@ -171,12 +204,17 @@ export const getCurrentUser = async (claims: AuthTokenPayload) => {
 
   const { data, error } = await supabase
     .from('staff_users')
-    .select('id, username, email, full_name, role, doctor_id, department_id, is_active, doctor:doctors(id, full_name, specialization, department_id), department:departments(id, name, code)')
+    .select('id, username, email, full_name, role, doctor_id, department_id, is_active, doctor:doctors(id, full_name, specialization, department_id, is_active), department:departments(id, name, code)')
     .eq('id', claims.sub)
     .single();
 
   if (error || !data || !data.is_active) {
     throw httpError(401, 'Staff session no longer active');
+  }
+
+  const linkedDoctor = Array.isArray(data.doctor) ? data.doctor[0] : data.doctor;
+  if (data.role === 'doctor' && linkedDoctor && linkedDoctor.is_active === false) {
+    throw httpError(401, 'Linked physician profile is inactive');
   }
 
   return data;

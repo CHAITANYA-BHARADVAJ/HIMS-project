@@ -24,15 +24,23 @@ export const listStaff = async (params?: { role?: string; includeInactive?: bool
   return data;
 };
 
+async function assertLinkedDoctorActive(doctorId: string): Promise<void> {
+  const { data: doc, error: docErr } = await supabase
+    .from('doctors')
+    .select('id, is_active')
+    .eq('id', doctorId)
+    .maybeSingle();
+
+  if (docErr) throw docErr;
+  if (!doc) throw httpError(400, 'Linked doctor profile not found');
+  if (doc.is_active === false) {
+    throw httpError(400, 'Linked doctor profile is inactive. Restore the doctor in OPD first.');
+  }
+}
+
 export const createStaff = async (input: CreateStaffInput) => {
-  if (input.role === 'doctor' && input.doctor_id) {
-    const { data: doc, error: docErr } = await supabase
-      .from('doctors')
-      .select('id, is_active')
-      .eq('id', input.doctor_id)
-      .maybeSingle();
-    if (docErr) throw docErr;
-    if (!doc) throw httpError(400, 'Linked doctor profile not found');
+  if (input.role === 'doctor' && input.doctor_id && input.is_active !== false) {
+    await assertLinkedDoctorActive(input.doctor_id);
   }
 
   const { password, ...rest } = input;
@@ -55,6 +63,23 @@ export const createStaff = async (input: CreateStaffInput) => {
 export const updateStaff = async (id: string, input: UpdateStaffInput) => {
   assertValidUuid(id, 'staff ID');
   const { password, ...rest } = input;
+
+  if (input.is_active !== false && (input.doctor_id || input.is_active === true || input.role === 'doctor')) {
+    const { data: existingRow, error: fetchErr } = await supabase
+      .from('staff_users')
+      .select('id, role, doctor_id, is_active')
+      .eq('id', id)
+      .single();
+    const existing = requireSingle(existingRow, fetchErr, 'Staff user not found');
+
+    const effectiveRole = input.role ?? existing.role;
+    const effectiveDoctorId = input.doctor_id === undefined ? existing.doctor_id : input.doctor_id;
+    const effectiveActive = input.is_active ?? existing.is_active;
+
+    if (effectiveActive && effectiveRole === 'doctor' && effectiveDoctorId) {
+      await assertLinkedDoctorActive(effectiveDoctorId);
+    }
+  }
 
   const updatePayload: Record<string, unknown> = { ...rest };
   if (typeof rest.email === 'string') {

@@ -40,7 +40,7 @@ CREATE TABLE patients (
   date_of_birth           DATE NOT NULL,
   gender                  gender_enum,
   blood_group             blood_group_enum,
-  phone                   TEXT UNIQUE NOT NULL CHECK (phone ~ '^\+?[0-9]{10,15}$'),
+  phone                   TEXT NOT NULL CHECK (phone ~ '^\+?[0-9]{10,15}$'),
   email                   TEXT CHECK (email ~* '^[^@\s]+@[^@\s]+\.[^@\s]+$'),
   address                 TEXT,
   emergency_contact_name  TEXT,
@@ -72,9 +72,13 @@ CREATE TRIGGER trg_patients_updated
   BEFORE UPDATE ON patients
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
--- Indexes (matching original)
+-- Indexes (matching original + family-shared phone support)
 CREATE INDEX idx_patients_name ON patients (last_name, first_name);
--- phone and uhid are already UNIQUE → implicitly indexed
+CREATE INDEX idx_patients_phone ON patients (phone);
+CREATE UNIQUE INDEX idx_patients_active_identity
+  ON patients (phone, LOWER(TRIM(first_name)), LOWER(TRIM(last_name)), date_of_birth)
+  WHERE is_active = TRUE;
+-- uhid is already UNIQUE → implicitly indexed
 
 
 -- ████████████████████████████████████████████████████████████
