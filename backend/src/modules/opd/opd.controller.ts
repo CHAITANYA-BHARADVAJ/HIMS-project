@@ -48,8 +48,24 @@ export const updateDoctor = asyncHandler(async (req: Request, res: Response) => 
 
 export const deleteDoctor = asyncHandler(async (req: Request, res: Response) => {
   const id = req.params.id as string;
-  const doctor = await opdService.softDeleteDoctor(id);
-  res.json({ success: true, message: 'Doctor deactivated successfully', data: doctor });
+  const result = await opdService.deleteDoctor(id);
+  const message =
+    result.deletionMode === 'hard'
+      ? 'Doctor permanently deleted (no historical records existed)'
+      : result.unassignedAppointments > 0
+        ? `Doctor archived (historical records preserved; ${result.unassignedAppointments} open appointment(s) unassigned)`
+        : 'Doctor archived (historical clinical and appointment records preserved)';
+
+  res.json({
+    success: true,
+    message,
+    data: result.doctor,
+    meta: {
+      deletion_mode: result.deletionMode,
+      unassigned_appointments: result.unassignedAppointments,
+      deactivated_staff_accounts: result.deactivatedStaffCount,
+    },
+  });
 });
 
 // Appointments

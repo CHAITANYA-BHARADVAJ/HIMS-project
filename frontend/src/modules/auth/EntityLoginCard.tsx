@@ -98,7 +98,7 @@ export function EntityLoginCard({ entity }: EntityLoginCardProps) {
     if (!passcode.trim()) {
       setFormError(
         entity === 'patient'
-          ? 'Please enter your date of birth (YYYY-MM-DD) or registered phone number.'
+          ? 'Please enter your date of birth (YYYY-MM-DD).'
           : 'Please enter your portal password.'
       );
       return;
@@ -268,14 +268,14 @@ export function EntityLoginCard({ entity }: EntityLoginCardProps) {
               className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)]"
             >
               <LockKey className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              {entity === 'patient' ? 'Date of Birth or Phone' : 'Password'}
+              {entity === 'patient' ? 'Date of Birth (YYYY-MM-DD)' : 'Password'}
             </label>
             <input
               id={`pass-${entity}`}
               type={entity === 'patient' ? 'text' : 'password'}
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
-              placeholder={entity === 'patient' ? '1990-05-15 or +919876543210' : '••••••••••••'}
+              placeholder={entity === 'patient' ? '1990-05-15' : '••••••••••••'}
               autoComplete="current-password"
               className="h-10 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent)] focus:outline-none"
             />

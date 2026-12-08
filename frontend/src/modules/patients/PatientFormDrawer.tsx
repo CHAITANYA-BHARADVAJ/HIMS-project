@@ -133,13 +133,6 @@ export function PatientFormDrawer({
     onError: (err) => {
       if (err instanceof ApiError) {
         setErrors(err.fieldErrors);
-        const lower = err.message.toLowerCase();
-        if (lower.includes('phone') || lower.includes('patients_phone_key')) {
-          setErrors((prev) => ({
-            ...prev,
-            phone: 'This phone number is already registered to another patient.',
-          }));
-        }
         setFormError(err.message);
       } else {
         setFormError(err instanceof Error ? err.message : 'Failed to save patient');
@@ -268,7 +261,7 @@ export function PatientFormDrawer({
             label="Phone Number"
             required
             error={errors.phone}
-            hint="Must be unique (10–15 digits)"
+            hint="10–15 digits (family members may share a number)"
           >
             <Input
               value={form.phone}
