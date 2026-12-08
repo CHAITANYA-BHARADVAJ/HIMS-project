@@ -32,7 +32,8 @@ HIMS-project/
 │   ├── 00_migration.sql         # Full schema, triggers, dispense_drugs() RPC, views, staff_users & RLS
 │   ├── 01_seed.sql              # Seeded departments, doctors, staff accounts, drugs, tests & sample data
 │   ├── 02_fixes.sql             # Earlier idempotent live DB patch
-│   └── 03_auth_and_upgrades.sql # Idempotent auth/RBAC upgrade (staff_users, doctors.is_active, token trigger)
+│   ├── 03_auth_and_upgrades.sql # Idempotent auth/RBAC upgrade (staff_users, doctors.is_active, token trigger)
+│   └── 04_family_phone_and_doctor_lifecycle.sql # Drop unique patients.phone, add active identity index, sync archived doctor staff_users
 ├── deploy-ec2.sh                # Root wrapper delegating to backend/deploy-ec2.sh
 └── README.md
 ```
@@ -48,6 +49,7 @@ HIMS-project/
 - **Existing live Supabase database**: Run the idempotent upgrade scripts in order:
   1. [`supabase/02_fixes.sql`](supabase/02_fixes.sql) (if not already applied)
   2. [`supabase/03_auth_and_upgrades.sql`](supabase/03_auth_and_upgrades.sql)
+  3. [`supabase/04_family_phone_and_doctor_lifecycle.sql`](supabase/04_family_phone_and_doctor_lifecycle.sql)
 
 ### 2. Backend API (`:3000`)
 ```bash

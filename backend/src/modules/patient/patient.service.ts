@@ -1,15 +1,66 @@
 import { supabase } from '../../config/supabase';
-import { assertValidUuid, requireSingle, sanitizePostgrestSearch } from '../../utils/helpers';
+import {
+  assertValidUuid,
+  httpError,
+  requireSingle,
+  sanitizePostgrestSearch,
+} from '../../utils/helpers';
+import { findPatientsByPhone, normalizeNamePart } from '../../utils/phone';
 import { CreatePatientInput, UpdatePatientInput } from './patient.schema';
 
+const DUPLICATE_IDENTITY_MSG =
+  'An active patient with this exact name, date of birth, and phone number is already registered.';
+
+async function assertNoDuplicateActivePatient(
+  identity: {
+    phone: string;
+    first_name: string;
+    last_name: string;
+    date_of_birth: string;
+  },
+  excludePatientId?: string
+): Promise<void> {
+  const matches = await findPatientsByPhone(identity.phone, {
+    activeOnly: true,
+    columns: 'id, first_name, last_name, date_of_birth, phone',
+  });
+
+  const targetFirst = normalizeNamePart(identity.first_name);
+  const targetLast = normalizeNamePart(identity.last_name);
+
+  const duplicate = matches.find(
+    (p) =>
+      p.id !== excludePatientId &&
+      p.date_of_birth === identity.date_of_birth &&
+      normalizeNamePart(p.first_name || '') === targetFirst &&
+      normalizeNamePart(p.last_name || '') === targetLast
+  );
+
+  if (duplicate) {
+    throw httpError(409, DUPLICATE_IDENTITY_MSG);
+  }
+}
+
 export const createPatient = async (data: CreatePatientInput) => {
+  await assertNoDuplicateActivePatient({
+    phone: data.phone,
+    first_name: data.first_name,
+    last_name: data.last_name,
+    date_of_birth: data.date_of_birth,
+  });
+
   const { data: patient, error } = await supabase
     .from('patients')
     .insert(data)
     .select()
     .single();
 
-  if (error) throw error;
+  if (error) {
+    if (error.code === '23505' && error.message?.includes('idx_patients_active_identity')) {
+      throw httpError(409, DUPLICATE_IDENTITY_MSG);
+    }
+    throw error;
+  }
   return patient;
 };
 
@@ -78,6 +129,30 @@ export const getPatientByUhid = async (uhid: string) => {
 
 export const updatePatient = async (id: string, data: UpdatePatientInput) => {
   assertValidUuid(id, 'patient ID');
+
+  const touchesIdentity =
+    data.phone !== undefined ||
+    data.first_name !== undefined ||
+    data.last_name !== undefined ||
+    data.date_of_birth !== undefined ||
+    data.is_active === true;
+
+  if (touchesIdentity) {
+    const existing = await getPatientById(id);
+    const nextActive = data.is_active ?? existing.is_active;
+    if (nextActive) {
+      await assertNoDuplicateActivePatient(
+        {
+          phone: data.phone ?? existing.phone,
+          first_name: data.first_name ?? existing.first_name,
+          last_name: data.last_name ?? existing.last_name,
+          date_of_birth: data.date_of_birth ?? existing.date_of_birth,
+        },
+        id
+      );
+    }
+  }
+
   const { data: patient, error } = await supabase
     .from('patients')
     .update(data)
@@ -85,6 +160,9 @@ export const updatePatient = async (id: string, data: UpdatePatientInput) => {
     .select()
     .single();
 
+  if (error?.code === '23505' && error.message?.includes('idx_patients_active_identity')) {
+    throw httpError(409, DUPLICATE_IDENTITY_MSG);
+  }
   return requireSingle(patient, error, 'Patient not found');
 };
 

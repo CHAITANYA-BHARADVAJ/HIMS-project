@@ -11,6 +11,7 @@ export interface ApiResponse<T> {
   data: T;
   pagination?: PaginationMeta;
   message?: string;
+  meta?: Record<string, unknown>;
 }
 
 export interface ApiErrorDetail {

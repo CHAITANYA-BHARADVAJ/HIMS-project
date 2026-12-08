@@ -32,7 +32,7 @@ Client (React SPA / Portal)
 
 ### 1. Prerequisites
 - Node.js 18+ (Docker image uses Node 22 Alpine)
-- Supabase project with [`supabase/00_migration.sql`](../supabase/00_migration.sql) and [`supabase/01_seed.sql`](../supabase/01_seed.sql) executed (or [`supabase/03_auth_and_upgrades.sql`](../supabase/03_auth_and_upgrades.sql) applied to an existing live DB).
+- Supabase project with [`supabase/00_migration.sql`](../supabase/00_migration.sql) and [`supabase/01_seed.sql`](../supabase/01_seed.sql) executed (or [`supabase/03_auth_and_upgrades.sql`](../supabase/03_auth_and_upgrades.sql) and [`supabase/04_family_phone_and_doctor_lifecycle.sql`](../supabase/04_family_phone_and_doctor_lifecycle.sql) applied in order to an existing live DB).
 
 ### 2. Install & Configure
 ```bash
@@ -66,7 +66,7 @@ npm start       # Run production build (requires JWT_SECRET in production)
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
 | `POST` | `/api/auth/login` | Public | Staff login (`username` or `email` + `password`) -> returns HS256 JWT |
-| `POST` | `/api/auth/patient-login` | Public | Patient login (`identifier`: UHID or phone + `verification`: DOB `YYYY-MM-DD` or phone) |
+| `POST` | `/api/auth/patient-login` | Public | Patient login (`identifier`: UHID or phone + `verification`: DOB `YYYY-MM-DD`, or phone for UHID on non-shared numbers) |
 | `GET` | `/api/auth/me` | Authenticated | Return current decoded JWT profile |
 
 ### Admin Staff Management (`/api/admin`)
@@ -79,7 +79,7 @@ npm start       # Run production build (requires JWT_SECRET in production)
 
 ### Core Clinical & Operations Domains (JWT + RBAC Protected)
 - `/api/patients` — Patient CRUD, UHID lookup (`HIMS-YYYY-NNNNN`), soft-delete (`is_active = false`), patient self-access scoping.
-- `/api/opd` — Departments, doctors (active filter by default + `DELETE /api/opd/doctors/:id` soft-delete), appointment booking, atomic rescheduling (`PATCH /api/opd/appointments/:id`), status transitions, department queue.
+- `/api/opd` — Departments, doctors (active filter by default + `DELETE /api/opd/doctors/:id` hybrid delete/archive with staff sync), appointment booking, atomic rescheduling (`PATCH /api/opd/appointments/:id`), status transitions, department queue.
 - `/api/clinical` — 1:1 consultations per appointment, prescriptions, referrals.
 - `/api/lims` — Test catalog, lab orders, item results, report bucket upload & 5-minute signed download URLs.
 - `/api/pharmacy` — Formulary stock, low-stock alerts, FIFO batch management, atomic `dispense_drugs` RPC.
