@@ -1,0 +1,52 @@
+:root {
+  --hims-primary-50: #f0fdfa;
+  --hims-primary-100: #ccfbf1;
+  --hims-primary-200: #99f6e4;
+  --hims-primary-500: #14b8a6;
+  --hims-primary-600: #0d9488;
+  --hims-primary-700: #0f766e;
+  --hims-primary-800: #115e59;
+  --hims-primary-900: #134e4a;
+
+  --hims-canvas: #f7f8f9;
+  --hims-surface: #ffffff;
+  --hims-surface-subtle: #f3f5f7;
+  --hims-surface-muted: #f8fafb;
+  --hims-surface-inverse: #0f172a;
+  --hims-text: #0f172a;
+  --hims-text-secondary: #475569;
+  --hims-text-muted: #64748b;
+  --hims-text-inverse: #ffffff;
+  --hims-border: #e5e8ec;
+  --hims-border-strong: #cbd5e1;
+  --hims-focus: #0f766e;
+
+  --hims-success-soft: #ecfdf5;
+  --hims-success-border: #bbf7d0;
+  --hims-success-text: #065f46;
+  --hims-success-solid: #059669;
+  --hims-warning-soft: #fffbeb;
+  --hims-warning-border: #fde68a;
+  --hims-warning-text: #92400e;
+  --hims-warning-solid: #d97706;
+  --hims-info-soft: #eff6ff;
+  --hims-info-border: #bfdbfe;
+  --hims-info-text: #1e40af;
+  --hims-info-solid: #2563eb;
+  --hims-danger-soft: #fef2f2;
+  --hims-danger-border: #fecaca;
+  --hims-danger-text: #991b1b;
+  --hims-danger-solid: #dc2626;
+  --hims-neutral-soft: #f1f5f9;
+  --hims-neutral-border: #cbd5e1;
+  --hims-neutral-text: #334155;
+  --hims-neutral-solid: #64748b;
+
+  --hims-font-ui: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --hims-font-data: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --hims-radius-control: 0.5rem;
+  --hims-radius-panel: 0.75rem;
+  --hims-touch-target: 44px;
+  --hims-shadow-panel: 0 1px 2px rgb(15 23 42 / 0.03);
+  --hims-shadow-overlay: 0 12px 32px -8px rgb(15 23 42 / 0.14), 0 2px 8px -2px rgb(15 23 42 / 0.06);
+}

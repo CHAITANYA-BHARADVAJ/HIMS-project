@@ -1,0 +1,204 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --surface-canvas: #f7f8f9;
+  --surface-card: #ffffff;
+  --accent-clinical: #0f766e;
+  --accent-clinical-strong: #115e59;
+  --border-hairline: #e5e8ec;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --ease-clinical: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  body {
+    @apply antialiased bg-[var(--surface-canvas)] text-slate-900;
+    font-family: var(--hims-font-ui, "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    caret-color: #0f766e;
+  }
+
+  a {
+    text-decoration: none;
+  }
+
+  input:not([type='checkbox']):not([type='radio']), select, textarea {
+    font-size: 1rem;
+  }
+
+  @media (min-width: 768px) {
+    input:not([type='checkbox']):not([type='radio']), select, textarea {
+      font-size: 0.875rem;
+    }
+  }
+
+  input::placeholder, textarea::placeholder {
+    color: #64748b;
+    opacity: 1;
+  }
+
+  ::selection {
+    background: #ccfbf1;
+    color: #134e4a;
+  }
+
+  :focus-visible {
+    outline: 2px solid #0f766e;
+    outline-offset: 2px;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* ─── Shimmer effect for loading skeletons ─── */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@layer utilities {
+  .animate-shimmer {
+    background: linear-gradient(90deg, #f1f5f9 25%, #e5e8ec 50%, #f1f5f9 75%);
+    background-size: 200% 100%;
+    animation: shimmer 1.5s infinite;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card-surface {
+    background-color: var(--surface-card);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--hims-shadow-panel, 0 1px 2px rgb(15 23 42 / 0.03));
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .collapsible-grid {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 210ms var(--ease-clinical),
+      opacity 170ms ease-out;
+  }
+  .collapsible-grid[data-open='true'] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .collapsible-inner {
+    overflow: hidden;
+  }
+
+  .field-control {
+    min-height: 2.625rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.5rem;
+    background: #ffffff;
+    color: var(--text-primary);
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .field-control:hover {
+    border-color: #94a3b8;
+  }
+  .field-control:focus {
+    border-color: #0f766e;
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(15 118 110 / 12%);
+  }
+}
+
+/* ─── Reduced Motion Support ─── */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-shimmer {
+    animation: none !important;
+    background: #e2e8f0;
+  }
+
+  .collapsible-grid {
+    transition: opacity 120ms ease-out !important;
+  }
+
+  *:not(.collapsible-grid), *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ─── Subtle Scrollbar ─── */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300/80 rounded-full;
+}
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400;
+}
+
+/* ─── Print Styles ─── */
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body {
+    background-color: white !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-overflow-visible {
+    overflow: visible !important;
+  }
+
+  .print-table-auto {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+}
