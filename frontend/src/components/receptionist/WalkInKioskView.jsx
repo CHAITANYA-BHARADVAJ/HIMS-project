@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Clock, LogOut, TabletSmartphone } from 'lucide-react';
+import { CheckCircle2, Clock, LogOut } from 'lucide-react';
 import { api } from '../../services/api';
+import { BrandMark } from '../common/PortalLayout';
 import { isValidPhone, isValidCalendarDate, isNotFutureDate, toIsoWithTimezone } from '../../utils/himsHelpers';
 
 const SLOTS = [
@@ -140,9 +141,7 @@ export default function WalkInKioskView({
     <div className="min-h-screen bg-[var(--surface-canvas)] text-slate-900 flex flex-col">
       <header className="bg-white border-b border-[var(--border)] px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-teal-700 text-white flex items-center justify-center">
-            <TabletSmartphone className="w-4 h-4" aria-hidden="true" />
-          </div>
+          <BrandMark size={36} />
           <div>
             <h1 className="text-sm font-semibold text-slate-900 leading-tight">PCT-HIMS Self Check-In</h1>
             <p className="text-xs text-slate-500">Register and book your OPD token ({todayStr})</p>

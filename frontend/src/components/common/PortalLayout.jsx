@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { getConnectionStatus } from '../../services/api';
 import { Icon } from './Icon';
+import himsMark from '../../assets/hims-mark.png';
+import himsLogo from '../../assets/hims-logo.png';
 
 function getInitials(name = 'User') {
   return name
@@ -11,14 +13,17 @@ function getInitials(name = 'User') {
     .join('');
 }
 
-export function BrandMark() {
+export function BrandMark({ size, className = '' }) {
+  const style = size ? { width: size, height: size } : undefined;
   return (
-    <div className="brand-mark-box" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-        <path d="M12 5v14M5 12h14" />
-      </svg>
+    <div className={`brand-mark-box ${className}`.trim()} style={style} aria-hidden="true">
+      <img src={himsMark} alt="" />
     </div>
   );
+}
+
+export function BrandLogo({ className = 'h-12 w-auto', alt = 'HIMS Logo' }) {
+  return <img src={himsLogo} alt={alt} className={`object-contain select-none ${className}`} />;
 }
 
 /**

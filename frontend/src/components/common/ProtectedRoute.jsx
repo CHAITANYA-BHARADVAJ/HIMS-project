@@ -1,6 +1,7 @@
 import { useAuth } from '../../context/AuthContext';
 import { getDefaultRouteForRole } from '../../utils/authSession';
 import { Icon } from './Icon';
+import { BrandMark } from './PortalLayout';
 
 /**
  * Authorization Guard Component:
@@ -31,9 +32,7 @@ export function ProtectedRoute({ allowedRoles = [], navigate, children }) {
       <div className="auth-page-wrap">
         <div className="auth-card space-y-4">
           <div className="flex items-center gap-2.5">
-            <div className="brand-mark-box">
-              <Icon name="shield" size={16} />
-            </div>
+            <BrandMark />
             <div>
               <h1 className="text-base font-semibold text-slate-900 leading-tight">
                 Sign in required

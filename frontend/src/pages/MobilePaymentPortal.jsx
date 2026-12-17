@@ -7,6 +7,7 @@ import {
   getErrorMessage,
 } from '../api/billApi';
 import PaymentSuccessOverlay from '../components/common/PaymentSuccessOverlay';
+import { BrandMark } from '../components/common/PortalLayout';
 import { useAuth } from '../context/AuthContext';
 import { appendPortalToken, getPortalTokenFromSearch } from '../utils/authSession';
 import { launchRazorpayCheckout } from '../utils/razorpayCheckout';
@@ -25,7 +26,6 @@ import {
   CreditCard,
   AlertCircle,
   Zap,
-  Activity,
   Receipt,
   ChevronDown,
   XCircle,
@@ -187,9 +187,7 @@ export default function MobilePaymentPortal() {
         {/* Hospital Header */}
         <header className="flex items-center justify-between pt-2 pb-1 gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-teal-700 flex items-center justify-center text-white flex-shrink-0">
-              <Activity className="w-5 h-5" aria-hidden="true" />
-            </div>
+            <BrandMark size={36} />
             <div className="min-w-0">
               <h1 className="text-sm font-semibold text-slate-900 leading-tight truncate">HIMS Healthcare</h1>
               <p className="text-[11px] text-slate-500 truncate">Patient settlement portal</p>

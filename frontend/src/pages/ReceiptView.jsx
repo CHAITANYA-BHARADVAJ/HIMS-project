@@ -14,7 +14,8 @@ import {
   getInvoiceAmounts,
   formatShortId,
 } from '../utils/invoiceHelpers';
-import { ArrowLeft, Printer, Building, MessageSquare, AlertCircle } from 'lucide-react';
+import { ArrowLeft, Printer, MessageSquare, AlertCircle } from 'lucide-react';
+import { BrandLogo } from '../components/common/PortalLayout';
 
 export default function ReceiptView({ standalone = false }) {
   const { id } = useParams();
@@ -199,17 +200,19 @@ export default function ReceiptView({ standalone = false }) {
         <div aria-hidden="true" className="hidden sm:block print:block absolute inset-x-0 top-0 h-1 bg-teal-700" />
         {/* Hospital Header */}
         <div className="border-b-2 border-teal-700 pb-5 mb-6 flex flex-col sm:flex-row print:flex-row justify-between items-start gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight flex items-center gap-2">
-              <Building className="w-5 h-5 text-teal-700 flex-shrink-0" aria-hidden="true" />
-              HIMS HEALTHCARE &amp; HOSPITAL
-            </h1>
-            <p className="text-xs text-slate-700 font-medium mt-0.5">
-              Hospital Billing &amp; Financial Services
-            </p>
-            <p className="text-[11px] text-slate-600 mt-0.5">
-              Sector 12, Institutional Area, New Delhi - 110001 • Tel: +91 11 2345 6789
-            </p>
+          <div className="flex items-center gap-3.5">
+            <BrandLogo className="h-12 w-auto flex-shrink-0" alt="HIMS Logo" />
+            <div>
+              <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight">
+                HIMS HEALTHCARE &amp; HOSPITAL
+              </h1>
+              <p className="text-xs text-slate-700 font-medium mt-0.5">
+                Hospital Billing &amp; Financial Services
+              </p>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                Sector 12, Institutional Area, New Delhi - 110001 • Tel: +91 11 2345 6789
+              </p>
+            </div>
           </div>
           <div className="sm:text-right print:text-right space-y-1.5">
             <span className="inline-block px-3 py-1 bg-teal-50 border border-teal-200 text-teal-900 font-bold text-xs uppercase rounded-lg">
